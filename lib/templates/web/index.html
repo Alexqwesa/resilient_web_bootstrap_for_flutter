@@ -51,6 +51,7 @@
       }
 
       window.__resilientAppBase = configuredBase;
+      window.__resilientVersionRoot = versionRoot;
       window.__resilientBootstrapScript = "flutter_bootstrap.js";
       window.__resilientAssetBase = assetBase;
       window.__resilientVersionPinned = !!versionBase;
@@ -99,38 +100,11 @@
 
   <title>__RESILIENT_APP_TITLE__</title>
   <script>
-    // TEMPORARY: clear old Flutter service workers and caches once.
-    (async () => {
-      try {
-        if (window.sessionStorage.getItem("flutter_sw_cleanup_done") === "1") {
-          return;
-        }
-        if ("serviceWorker" in navigator) {
-          const regs = await navigator.serviceWorker.getRegistrations();
-          for (const reg of regs) {
-            try {
-              await reg.unregister();
-            } catch (e) {
-              console.error("SW unregister failed", e);
-            }
-          }
-        }
-
-        if (window.caches) {
-          const keys = await caches.keys();
-          for (const key of keys) {
-            try {
-              await caches.delete(key);
-            } catch (e) {
-              console.error("Cache delete failed", e);
-            }
-          }
-        }
-      } catch (e) {
-        console.error("Cleanup error", e);
-      } finally {
-        window.sessionStorage.setItem("flutter_sw_cleanup_done", "1");
-      }
+    (() => {
+      /*__RESILIENT_BROWSER_STATE__*/
+      const state = createBrowserState(window.__resilientAppBase, '__RESILIENT_VERSION_PATH__');
+      state.unregisterLegacyWorker().catch(error => console.warn('Legacy worker cleanup failed', error));
+      window.resilientFetchBootstrapJson = fetchBootstrapJson;
     })();
   </script>
   <script>
@@ -313,14 +287,10 @@
 
     async function fetchBootStatus() {
       try {
-        const res = await fetch(STATUS_URL, { cache: "no-store" });
-        if (!res.ok) {
-          return null;
-        }
-        return normalizeBootStatus(await res.json());
+        return normalizeBootStatus(await window.resilientFetchBootstrapJson(STATUS_URL, { optional: true }));
       } catch (e) {
         console.warn("status.json unavailable", e);
-        return null;
+        return window.__resilientBootStatus || null;
       }
     }
 
@@ -354,23 +324,14 @@
 
     if (!window.__resilientDebugBoot && !window.__resilientVersionPinned) {
       try {
-        const res = await fetch(new URL("latest.json", window.location.origin + window.__resilientAppBase), { cache: "no-store" });
-        if (res.ok) {
-          const latest = await res.json();
-          if (latest) {
-            if (latest.hardUpdate === true) {
-              localStorage.removeItem("flutter.lastGoodManifest");
-              localStorage.removeItem("flutter.nextManifest");
-            }
-            if (latest.base) {
-              const base = latest.base.endsWith("/") ? latest.base : `${latest.base}/`;
-              window.__resilientAssetBase = base;
-              window.resilientAssetUrl = function (relativePath) {
-                const clean = String(relativePath || "").replace(/^\/+/, "");
-                return new URL(clean, window.location.origin + base).toString();
-              };
-            }
-          }
+        const latest = await window.resilientFetchBootstrapJson(new URL("latest.json", window.location.origin + window.__resilientAppBase));
+        if (latest && latest.base) {
+          const base = latest.base.endsWith("/") ? latest.base : `${latest.base}/`;
+          window.__resilientAssetBase = base;
+          window.resilientAssetUrl = function (relativePath) {
+            const clean = String(relativePath || "").replace(/^\/+/, "");
+            return new URL(clean, window.location.origin + base).toString();
+          };
         }
       } catch (e) {
         console.warn("hardUpdate preflight failed", e);

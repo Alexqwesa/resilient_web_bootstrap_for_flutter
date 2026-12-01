@@ -325,6 +325,9 @@ function makeHarness({
   statusJson,
   bootDownloadStatus,
   recoveryVersion,
+  appBase = "/",
+  legacyManifest,
+  onBackgroundDownload,
 } = {}) {
   const context = makeEventTarget();
   const blobStore = new Map();
@@ -337,6 +340,8 @@ function makeHarness({
   const cancelledTimeouts = new Set();
 
   context.__blobStore = blobStore;
+  context.__resilientAppBase = appBase;
+  context.__resilientVersionRoot = appBase + "version";
   context.console = console;
   context.queueMicrotask = queueMicrotask;
   context.setImmediate = setImmediate;
@@ -420,7 +425,7 @@ function makeHarness({
       this._map.clear();
     },
   };
-  const sessionValues = new Map(recoveryVersion ? [['flutter.recoveryVersion', recoveryVersion]] : []);
+  const sessionValues = new Map(recoveryVersion ? [['flutter.recoveryVersion:/', recoveryVersion]] : []);
   context.sessionStorage = {
     getItem: key => sessionValues.get(key) || null,
     setItem: (key, value) => sessionValues.set(key, String(value)),
@@ -483,6 +488,7 @@ _flutter.loader.load({
   context.BootDownloadHelpers = {
     async downloadResumableBytes(url) {
       downloadCalls.push(url);
+      if (onBackgroundDownload) await onBackgroundDownload(url);
       return {
         bytes: new Uint8Array([1, 2, 3, 4]),
         contentType: 'application/gzip',
@@ -510,6 +516,10 @@ _flutter.loader.load({
         decoded: true,
         fromDecodedCache: false,
       };
+    },
+    async isPersistentBootDownloadReady(url) {
+      const entry = bootCacheState && bootCacheState.get(String(url));
+      return Boolean(entry && entry.complete);
     },
     async readPersistentBootDownload(url) {
       const entry = bootCacheState && bootCacheState.get(String(url));
@@ -615,21 +625,16 @@ _flutter.loader.load({
   const source = fs.readFileSync(
     appUpdateTemplatePath,
     'utf8',
-  );
+  ).replace('/*__RESILIENT_BROWSER_STATE__*/', () =>
+    fs.readFileSync(path.join(path.dirname(appUpdateTemplatePath), 'browser_state.js'), 'utf8'));
+  if (legacyManifest) context.localStorage.setItem('flutter.lastGoodManifest', JSON.stringify(legacyManifest));
 
-  vm.createContext(context);
   const seededLastGoodManifest = savedManifest || initialLastGoodManifest;
-  if (seededLastGoodManifest || nextManifest) {
-    const seedScript = [
-      seededLastGoodManifest
-        ? `localStorage.setItem('flutter.lastGoodManifest', ${JSON.stringify(JSON.stringify(seededLastGoodManifest))});`
-        : '',
-      nextManifest
-        ? `localStorage.setItem('flutter.nextManifest', ${JSON.stringify(JSON.stringify(nextManifest))});`
-        : '',
-    ].join('\n');
-    vm.runInContext(seedScript, context, { filename: 'app_update_boot.test.seed.js' });
+  if (seededLastGoodManifest) {
+    context.localStorage.setItem('flutter.lastGoodManifest:' + appBase, JSON.stringify(seededLastGoodManifest));
   }
+  if (nextManifest) context.localStorage.setItem('flutter.nextManifest:' + appBase, JSON.stringify(nextManifest));
+  vm.createContext(context);
   vm.runInContext(source, context, { filename: 'app_update.js' });
 
   return {
@@ -701,7 +706,7 @@ test('app_update keeps lastGoodManifest as default while nextManifest is incompl
   });
 
   assert.equal(
-    harness.context.localStorage.getItem('flutter.lastGoodManifest'),
+    harness.context.localStorage.getItem('flutter.lastGoodManifest:/'),
     JSON.stringify(lastGoodManifest),
   );
 
@@ -712,25 +717,52 @@ test('app_update keeps lastGoodManifest as default while nextManifest is incompl
     true,
   );
   assert.equal(
-    harness.context.localStorage.getItem('flutter.lastGoodManifest'),
+    harness.context.localStorage.getItem('flutter.lastGoodManifest:/'),
     JSON.stringify(lastGoodManifest),
   );
   assert.equal(
-    harness.context.localStorage.getItem('flutter.nextManifest'),
+    harness.context.localStorage.getItem('flutter.nextManifest:/'),
     JSON.stringify(nextManifest),
   );
 });
 
+test('a completed bootstrap alone cannot promote a partially downloaded release', async () => {
+  const good = makeManifest('A', '');
+  const candidate = makeManifest('B', '');
+  const h = makeHarness({
+    savedManifest: good, nextManifest: candidate, latestManifests: [candidate],
+    bootCacheState: new Map([[candidate.base + 'flutter_bootstrap.js.gz', {complete: true}]]),
+  });
+  await waitFor(() => h.context.__RUN_APP_DONE);
+  assert.equal(h.context.__FLUTTER_BUILD__, 'A');
+});
+
+test('subpath apps migrate only their own legacy manifest', async () => {
+  const scoped = (app, version) => ({...makeManifest(version, ''), base: app + 'version/' + version + '/'});
+  const current = scoped('/beta/', 'current');
+  for (const app of ['/alpha/', '/beta/']) {
+    const legacy = scoped(app, 'saved');
+    const h = makeHarness({appBase: '/beta/', latestManifests: [current], legacyManifest: legacy});
+    await waitFor(() => h.context.__RUN_APP_DONE);
+    const owned = app === '/beta/';
+    assert.equal(h.context.__FLUTTER_BUILD__, owned ? 'saved' : 'current');
+    assert.equal(h.context.localStorage.getItem('flutter.lastGoodManifest'), owned ? null : JSON.stringify(legacy));
+    assert.equal(JSON.parse(h.context.localStorage.getItem('flutter.lastGoodManifest:/beta/')).version, h.context.__FLUTTER_BUILD__);
+  }
+});
+
 test('app_update promotes a ready next manifest when it matches latest.json', async () => {
   const nextManifest = makeManifest('202605141111', 'next/');
-  const bootCacheState = new Map([
-    [
-      `${nextManifest.base}next/flutter_bootstrap.js.gz`,
-      { complete: true, bytes: new Uint8Array([1, 2, 3, 4]), totalBytes: 4, resourceLength: 4 },
-    ],
-  ]);
+  nextManifest.entrypoints = ['main.abcdef00.dart.js'];
+  const main = nextManifest.files.find(file => file.path === 'main.dart.js');
+  main.path = nextManifest.entrypoints[0];
+  main.gzPath = main.path + '.gz';
+  const bootCacheState = new Map(nextManifest.files.map(file => [
+    nextManifest.base + file.gzPath, {complete: true},
+  ]));
   const harness = makeHarness({
     latestManifests: [nextManifest],
+    savedManifest: makeManifest('previous', ''),
     nextManifest,
     bootCacheState,
   });
@@ -742,11 +774,11 @@ test('app_update promotes a ready next manifest when it matches latest.json', as
     true,
   );
   assert.equal(
-    harness.context.localStorage.getItem('flutter.lastGoodManifest'),
+    harness.context.localStorage.getItem('flutter.lastGoodManifest:/'),
     JSON.stringify(nextManifest),
   );
   assert.equal(
-    harness.context.localStorage.getItem('flutter.nextManifest'),
+    harness.context.localStorage.getItem('flutter.nextManifest:/'),
     null,
   );
 });
@@ -759,6 +791,7 @@ test('app_update hard update discards lastGoodManifest and boots latest', async 
     hardUpdate: true,
   };
   const harness = makeHarness({
+    bootManifest: lastGoodManifest,
     latestManifests: [latestManifest],
     initialLastGoodManifest: lastGoodManifest,
     nextManifest,
@@ -766,7 +799,7 @@ test('app_update hard update discards lastGoodManifest and boots latest', async 
 
   await waitFor(() => harness.context.__RUN_APP_DONE === true);
 
-  assert.equal(harness.context.localStorage.getItem('flutter.nextManifest'), null);
+  assert.equal(harness.context.localStorage.getItem('flutter.nextManifest:/'), null);
   assert.equal(
     harness.downloadCalls[0].endsWith('/version/202605141112/flutter_bootstrap.js.gz'),
     true,
@@ -776,7 +809,7 @@ test('app_update hard update discards lastGoodManifest and boots latest', async 
     false,
   );
   assert.equal(
-    JSON.parse(harness.context.localStorage.getItem('flutter.lastGoodManifest')).version,
+    JSON.parse(harness.context.localStorage.getItem('flutter.lastGoodManifest:/')).version,
     '202605141112',
   );
   assert.equal(
@@ -807,7 +840,7 @@ test('app_update dismisses a next manifest when it does not match latest.json', 
   });
 
   assert.equal(
-    harness.context.localStorage.getItem('flutter.lastGoodManifest'),
+    harness.context.localStorage.getItem('flutter.lastGoodManifest:/'),
     JSON.stringify(lastGoodManifest),
   );
 
@@ -818,11 +851,11 @@ test('app_update dismisses a next manifest when it does not match latest.json', 
     true,
   );
   assert.equal(
-    harness.context.localStorage.getItem('flutter.lastGoodManifest'),
+    harness.context.localStorage.getItem('flutter.lastGoodManifest:/'),
     JSON.stringify(lastGoodManifest),
   );
   assert.equal(
-    harness.context.localStorage.getItem('flutter.nextManifest'),
+    harness.context.localStorage.getItem('flutter.nextManifest:/'),
     null,
   );
 });
@@ -842,8 +875,8 @@ test('app_update hard update reloads an already running session instead of sidel
   await waitFor(() => harness.context.__RUN_APP_DONE === true);
   await waitFor(() => harness.reloadCalls.length === 1);
 
-  assert.equal(harness.context.localStorage.getItem('flutter.lastGoodManifest'), null);
-  assert.equal(harness.context.localStorage.getItem('flutter.nextManifest'), null);
+  assert.equal(harness.context.localStorage.getItem('flutter.lastGoodManifest:/'), null);
+  assert.equal(harness.context.localStorage.getItem('flutter.nextManifest:/'), null);
   assert.equal(
     harness.downloadCalls.some(url => url.includes('/version/202605141111/')),
     false,
@@ -874,11 +907,11 @@ test('app_update version-pinned boot uses local latest.json and ignores lastGood
     true,
   );
   assert.equal(
-    harness.context.localStorage.getItem('flutter.lastGoodManifest'),
+    harness.context.localStorage.getItem('flutter.lastGoodManifest:/'),
     JSON.stringify(lastGoodManifest),
   );
   assert.equal(
-    harness.context.localStorage.getItem('flutter.nextManifest'),
+    harness.context.localStorage.getItem('flutter.nextManifest:/'),
     JSON.stringify(nextManifest),
   );
   assert.equal(
@@ -890,15 +923,21 @@ test('app_update version-pinned boot uses local latest.json and ignores lastGood
 });
 
 test('app_update starts sideload and downloads versioned gz files after first frame', async () => {
+  let finish;
+  const pending = new Promise(resolve => { finish = resolve; });
   const harness = makeHarness({
     latestManifests: [
       makeManifest('202605141110', ''),
       makeManifest('202605141111', 'next/'),
     ],
     runBackgroundTimers: true,
+    onBackgroundDownload: () => pending,
   });
 
   await waitFor(() => harness.downloadCalls.length >= 2);
+  assert.equal(harness.context.localStorage.getItem('flutter.nextManifest:/'), null);
+  finish();
+  await waitFor(() => harness.context.localStorage.getItem('flutter.nextManifest:/'));
 
   assert.equal(harness.context.__RUN_APP_DONE, true);
   assert.equal(harness.downloadCalls[0].endsWith('/version/202605141110/flutter_bootstrap.js.gz'), true);
@@ -911,8 +950,8 @@ test('app_update starts sideload and downloads versioned gz files after first fr
     false,
   );
   assert.deepEqual(harness.cleanupCalls, []);
-  assert.equal(JSON.parse(harness.context.localStorage.getItem('flutter.lastGoodManifest')).version, '202605141110');
-  assert.equal(JSON.parse(harness.context.localStorage.getItem('flutter.nextManifest')).version, '202605141111');
+  assert.equal(JSON.parse(harness.context.localStorage.getItem('flutter.lastGoodManifest:/')).version, '202605141110');
+  assert.equal(JSON.parse(harness.context.localStorage.getItem('flutter.nextManifest:/')).version, '202605141111');
 });
 
 test('app_update update check waits for the release delay; zero checks right away', async () => {
@@ -980,8 +1019,8 @@ test('missing saved release triggers one recovery reload and preserves last-good
   const latest = makeManifest('current', '');
   const harness = makeHarness({latestManifests: [latest], savedManifest: old, bootDownloadStatus: 404});
   await waitFor(() => harness.reloadCalls.length === 1);
-  assert.equal(harness.context.sessionStorage.getItem('flutter.recoveryVersion'), 'current');
-  assert.equal(JSON.parse(harness.context.localStorage.getItem('flutter.lastGoodManifest')).version, 'expired');
+  assert.equal(harness.context.sessionStorage.getItem('flutter.recoveryVersion:/'), 'current');
+  assert.equal(JSON.parse(harness.context.localStorage.getItem('flutter.lastGoodManifest:/')).version, 'expired');
   await harness.context.__resilientHandleBootError({httpResponse: {status: 410}});
   assert.equal(harness.reloadCalls.length, 1);
 });
@@ -993,7 +1032,7 @@ test('temporary network errors never expire a saved release', async () => {
   await waitFor(() => harness.downloadCalls.length > 0);
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(harness.reloadCalls.length, 0);
-  assert.equal(JSON.parse(harness.context.localStorage.getItem('flutter.lastGoodManifest')).version, 'offline_saved');
+  assert.equal(JSON.parse(harness.context.localStorage.getItem('flutter.lastGoodManifest:/')).version, 'offline_saved');
 });
 
 test('recovery boot selects published release with its own asset configuration', async () => {
@@ -1003,6 +1042,6 @@ test('recovery boot selects published release with its own asset configuration',
   await waitFor(() => harness.context.__RUN_APP_DONE === true);
   assert.equal(harness.context.__FLUTTER_MANIFEST__.version, 'current');
   assert.equal(harness.context.__FLUTTER_MANIFEST__.assetBase, '/simops/');
-  await waitFor(() => JSON.parse(harness.context.localStorage.getItem('flutter.lastGoodManifest')).version === 'current');
-  assert.equal(harness.context.sessionStorage.getItem('flutter.recoveryVersion'), null);
+  await waitFor(() => JSON.parse(harness.context.localStorage.getItem('flutter.lastGoodManifest:/')).version === 'current');
+  assert.equal(harness.context.sessionStorage.getItem('flutter.recoveryVersion:/'), null);
 });

@@ -19,15 +19,13 @@ const installedTemplateFiles = <String>[
 ];
 
 Future<String> readTemplate(String fileName) async {
-  final uri = await Isolate.resolvePackageUri(
-    Uri.parse(
-      'package:resilient_web_bootstrap_for_flutter/templates/web/$fileName',
-    ),
+  final text = utf8.decode(await readTemplateBytes(fileName));
+  const marker = '/*__RESILIENT_BROWSER_STATE__*/';
+  if (!text.contains(marker)) return text;
+  return text.replaceAll(
+    marker,
+    utf8.decode(await readTemplateBytes('browser_state.js')),
   );
-  if (uri == null) {
-    throw StateError('Cannot resolve template: $fileName');
-  }
-  return utf8.decode(await File.fromUri(uri).readAsBytes());
 }
 
 Future<List<int>> readTemplateBytes(String fileName) async {

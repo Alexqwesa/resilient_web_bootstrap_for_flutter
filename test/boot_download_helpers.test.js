@@ -663,7 +663,7 @@ test('downloadResumableBytes reuses a ready cache entry when SHA-256 matches', a
   let fetchCount = 0;
 
   try {
-    cacheStore.set('boot-downloads-v1', new Map([
+    cacheStore.set('boot-downloads-v2:%2F:', new Map([
       ['https://example.test/assets/AssetManifest.bin.gz', new Response(bytes, {
         headers: {
           'Content-Type': 'application/octet-stream',
@@ -755,7 +755,7 @@ test('downloadResumableBytes detects bad ready cache hash and redownloads the fi
   }
 
   try {
-    cacheStore.set('boot-downloads-v1', new Map([
+    cacheStore.set('boot-downloads-v2:%2F:', new Map([
       ['https://example.test/assets/AssetManifest.bin.gz', new Response(badBytes, {
         headers: {
           'Content-Type': 'application/octet-stream',
@@ -839,7 +839,7 @@ test('downloadResumableBytes detects bad ready cache hash and redownloads the fi
       },
     );
 
-    const readyCache = cacheStore.get('boot-downloads-v1').get('https://example.test/assets/AssetManifest.bin.gz');
+    const readyCache = cacheStore.get('boot-downloads-v2:%2F:').get('https://example.test/assets/AssetManifest.bin.gz');
 
     assert.equal(requestCalls.length, 1);
     assert.equal(result.sha256, expectedSha256);
@@ -945,7 +945,7 @@ test('downloadResumableBytes rejects a fresh download when SHA-256 mismatches', 
       /SHA-256 mismatch/,
     );
 
-    const bucket = cacheStore.get('boot-downloads-v1');
+    const bucket = cacheStore.get('boot-downloads-v2:%2F:');
     assert.equal(bucket.has('https://example.test/assets/AssetManifest.bin.gz'), false);
     assert.equal(bucket.has('https://example.test/assets/AssetManifest.bin.gz?_bootPartial=1'), false);
   } finally {
@@ -1003,7 +1003,7 @@ test('downloadResumableBytes detects bad partial cache hash and restarts from by
   }
 
   try {
-    cacheStore.set('boot-downloads-v1', new Map([
+    cacheStore.set('boot-downloads-v2:%2F:', new Map([
       ['https://example.test/assets/AssetManifest.bin.gz?_bootPartial=1', new Response(badPartial, {
         headers: {
           'Content-Type': 'application/octet-stream',
@@ -1083,7 +1083,7 @@ test('downloadResumableBytes detects bad partial cache hash and restarts from by
     assert.equal(requestCalls[1].headers.Range, undefined);
     assert.equal(result.sha256, expectedSha256);
     assert.deepEqual(Array.from(result.bytes), [1, 2, 3, 4]);
-    assert.equal(cacheStore.get('boot-downloads-v1').has('https://example.test/assets/AssetManifest.bin.gz?_bootPartial=1'), false);
+    assert.equal(cacheStore.get('boot-downloads-v2:%2F:').has('https://example.test/assets/AssetManifest.bin.gz?_bootPartial=1'), false);
   } finally {
     global.window = originalWindow;
     global.caches = originalCaches;
@@ -1247,7 +1247,7 @@ test('downloadResumableBytes rejects mismatched Content-Range during hash-checke
   }
 
   try {
-    cacheStore.set('boot-downloads-v1', new Map([
+    cacheStore.set('boot-downloads-v2:%2F:', new Map([
       ['https://example.test/assets/AssetManifest.bin.gz?_bootPartial=1', new Response(partialBytes, {
         headers: {
           'Content-Type': 'application/octet-stream',
@@ -1389,7 +1389,7 @@ test('downloadResumableBytes cancels ignored Range 200 response and retries same
   }
 
   try {
-    cacheStore.set('boot-downloads-v1', new Map([
+    cacheStore.set('boot-downloads-v2:%2F:', new Map([
       ['https://example.test/assets/AssetManifest.bin.gz?_bootPartial=1', new Response(partialBytes, {
         headers: {
           'Content-Type': 'application/octet-stream',
@@ -1525,7 +1525,7 @@ test('downloadResumableBytes can accept ignored Range 200 as full restart when s
   }
 
   try {
-    cacheStore.set('boot-downloads-v1', new Map([
+    cacheStore.set('boot-downloads-v2:%2F:', new Map([
       ['https://example.test/assets/AssetManifest.bin.gz?_bootPartial=1', new Response(partialBytes, {
         headers: {
           'Content-Type': 'application/octet-stream',
@@ -2110,7 +2110,7 @@ test('downloadResumableBytes resumes a partially cached boot download after modu
       );
     }, /Aborted/);
 
-    const rootCache = cacheStore.get('boot-downloads-v1');
+    const rootCache = cacheStore.get('boot-downloads-v2:%2F:');
     assert.equal(rootCache.has('https://example.test/canvaskit.wasm.gz'), false);
     assert.equal(rootCache.has('https://example.test/canvaskit.wasm.gz?_bootPartial=1'), true);
 
@@ -2151,7 +2151,7 @@ test('downloadResumableBytes keeps older boot caches until explicit cleanup is r
   const deleteCalls = [];
   const openCalls = [];
   const cacheStore = new Map();
-  cacheStore.set('boot-downloads-v1-202605141600', new Map());
+  cacheStore.set('boot-downloads-v2:%2F:release-202605141600', new Map());
 
   function makeHeaders(entries) {
     const map = new Map(Object.entries(entries || {}));
@@ -2204,8 +2204,8 @@ test('downloadResumableBytes keeps older boot caches until explicit cleanup is r
     global.caches = {
       async keys() {
         return [
-          'boot-downloads-v1-202605141600',
-          'boot-downloads-v1-202605141654',
+          'boot-downloads-v2:%2F:release-202605141600',
+          'boot-downloads-v2:%2F:release-202605141654',
         ];
       },
       async delete(name) {
@@ -2246,8 +2246,8 @@ test('downloadResumableBytes keeps older boot caches until explicit cleanup is r
     assert.equal(result.totalBytes, 4);
     assert.equal(openCalls.length, 1);
     assert.deepEqual(deleteCalls, []);
-    assert.ok(cacheStore.has('boot-downloads-v1-202605141600'));
-    assert.ok(cacheStore.has('boot-downloads-v1-202605141654'));
+    assert.ok(cacheStore.has('boot-downloads-v2:%2F:release-202605141600'));
+    assert.ok(cacheStore.has('boot-downloads-v2:%2F:release-202605141654'));
   } finally {
     global.window = originalWindow;
     global.caches = originalCaches;
@@ -2259,7 +2259,7 @@ test('cleanupStaleBootPersistentCacheNamespaces removes older boot caches after 
   const originalCaches = global.caches;
   const deleteCalls = [];
   const cacheStore = new Map();
-  cacheStore.set('boot-downloads-v1-202605141600', new Map());
+  cacheStore.set('boot-downloads-v2:%2F:release-202605141600', new Map());
 
   function makeHeaders(entries) {
     const map = new Map(Object.entries(entries || {}));
@@ -2347,17 +2347,17 @@ test('cleanupStaleBootPersistentCacheNamespaces removes older boot caches after 
       },
     );
 
-    assert.ok(cacheStore.has('boot-downloads-v1-202605141600'));
-    assert.ok(cacheStore.has('boot-downloads-v1-202605141654'));
+    assert.ok(cacheStore.has('boot-downloads-v2:%2F:release-202605141600'));
+    assert.ok(cacheStore.has('boot-downloads-v2:%2F:release-202605141654'));
     assert.equal(deleteCalls.length, 0);
 
     await helpers.cleanupStaleBootPersistentCacheNamespaces(
       'https://example.test/version/202605141654/assets/AssetManifest.bin.gz',
     );
 
-    assert.deepEqual(deleteCalls, ['boot-downloads-v1-202605141600']);
-    assert.equal(cacheStore.has('boot-downloads-v1-202605141600'), false);
-    assert.ok(cacheStore.has('boot-downloads-v1-202605141654'));
+    assert.deepEqual(deleteCalls, ['boot-downloads-v2:%2F:release-202605141600']);
+    assert.equal(cacheStore.has('boot-downloads-v2:%2F:release-202605141600'), false);
+    assert.ok(cacheStore.has('boot-downloads-v2:%2F:release-202605141654'));
   } finally {
     global.window = originalWindow;
     global.caches = originalCaches;
@@ -2500,8 +2500,34 @@ test('root version downloads use per-version persistent cache namespaces', async
       },
     );
 
-    assert.ok(harness.cacheStore.has('boot-downloads-v1-A'));
-    assert.equal(harness.cacheStore.has('boot-downloads-v1-pinned'), false);
+    assert.ok(harness.cacheStore.has('boot-downloads-v2:%2F:release-A'));
+    assert.equal(harness.cacheStore.has('boot-downloads-v2:%2F:pinned'), false);
+  } finally {
+    harness.restore();
+  }
+});
+
+test('subpath releases migrate only their own partial bytes from a shared legacy cache', async () => {
+  const harness = makeBootCacheHarness();
+  try {
+    global.window.__resilientAppBase = '/app/';
+    global.window.__resilientVersionRoot = '/app/releases';
+    const oldCache = await global.caches.open('boot-downloads-v1');
+    global.caches.match = async (url, {cacheName}) => harness.cacheStore.get(cacheName)?.get(url);
+    const url = 'https://example.test/app/releases/A/main.js.gz';
+    const sibling = 'https://example.test/other/releases/A/main.js.gz';
+    for (const key of [url, sibling]) {
+      await oldCache.put(key + '?_bootPartial=1', new Response(new Uint8Array([1, 2]), {
+        headers: {'X-Boot-Complete': '0', 'X-Boot-Total-Bytes': '2', 'X-Boot-Resource-Length': '4'},
+      }));
+    }
+    const helpers = await loadHelpers();
+    const transfer = await helpers.readPersistentBootDownload(url);
+    assert.equal(transfer.complete, false);
+    assert.deepEqual([...transfer.bytes], [1, 2]);
+    assert.ok(harness.cacheStore.get('boot-downloads-v2:%2Fapp%2F:release-A').has(url + '?_bootPartial=1'));
+    assert.ok(await oldCache.match(sibling + '?_bootPartial=1'));
+    assert.equal(await oldCache.match(url + '?_bootPartial=1'), null);
   } finally {
     harness.restore();
   }
@@ -2527,8 +2553,8 @@ test('pinned version downloads use shared pinned persistent cache namespace', as
       },
     );
 
-    assert.ok(harness.cacheStore.has('boot-downloads-v1-pinned'));
-    assert.equal(harness.cacheStore.has('boot-downloads-v1-A'), false);
+    assert.ok(harness.cacheStore.has('boot-downloads-v2:%2F:pinned'));
+    assert.equal(harness.cacheStore.has('boot-downloads-v2:%2F:release-A'), false);
   } finally {
     harness.restore();
   }
@@ -2538,7 +2564,7 @@ test('switching pinned builds replaces only the shared pinned cache', async () =
   const harness = makeBootCacheHarness();
 
   try {
-    harness.cacheStore.set('boot-downloads-v1-ROOT', new Map());
+    harness.cacheStore.set('boot-downloads-v2:%2F:release-ROOT', new Map());
     harness.setPinnedBuild('A');
     const helpers = await loadHelpers();
     await helpers.downloadResumableBytes(
@@ -2570,11 +2596,11 @@ test('switching pinned builds replaces only the shared pinned cache', async () =
       },
     );
 
-    assert.deepEqual(harness.deleteCalls, ['boot-downloads-v1-pinned']);
-    assert.ok(harness.cacheStore.has('boot-downloads-v1-ROOT'));
-    assert.ok(harness.cacheStore.has('boot-downloads-v1-pinned'));
-    assert.equal(harness.cacheStore.has('boot-downloads-v1-A'), false);
-    assert.equal(harness.cacheStore.has('boot-downloads-v1-B'), false);
+    assert.deepEqual(harness.deleteCalls, ['boot-downloads-v2:%2F:pinned']);
+    assert.ok(harness.cacheStore.has('boot-downloads-v2:%2F:release-ROOT'));
+    assert.ok(harness.cacheStore.has('boot-downloads-v2:%2F:pinned'));
+    assert.equal(harness.cacheStore.has('boot-downloads-v2:%2F:release-A'), false);
+    assert.equal(harness.cacheStore.has('boot-downloads-v2:%2F:release-B'), false);
   } finally {
     harness.restore();
   }

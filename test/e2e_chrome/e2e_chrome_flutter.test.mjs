@@ -200,13 +200,13 @@ test(
     delete rootManifest.hardUpdate;
     fs.writeFileSync(rootManifestPath, JSON.stringify(rootManifest));
     await page.evaluate(manifest => {
-      localStorage.setItem('flutter.lastGoodManifest', JSON.stringify({...manifest, version: 'expired', base: '/version/expired/'}));
-      localStorage.removeItem('flutter.nextManifest');
+      localStorage.setItem('flutter.lastGoodManifest:/', JSON.stringify({...manifest, version: 'expired', base: '/version/expired/'}));
+      localStorage.removeItem('flutter.nextManifest:/');
     }, rootManifest);
     await page.goto(`${server.origin}/index.html`, {waitUntil: 'domcontentloaded'});
     await waitForFlutterVersion(page, 'after_apply');
-    await page.waitForFunction(() => JSON.parse(localStorage.getItem('flutter.lastGoodManifest') || '{}').version === 'after_apply');
-    assert.equal(await page.evaluate(() => sessionStorage.getItem('flutter.recoveryVersion')), null);
+    await page.waitForFunction(() => JSON.parse(localStorage.getItem('flutter.lastGoodManifest:/') || '{}').version === 'after_apply');
+    assert.equal(await page.evaluate(() => sessionStorage.getItem('flutter.recoveryVersion:/')), null);
     assert.deepEqual(failedAssets, []);
 
     const fatal = consoleErrors.filter((line) => {

@@ -172,6 +172,10 @@ you want operator-controlled boot messaging without rebuilding the Flutter app:
 Missing `/status.json` or a 404 is normal and means no ops messages. Values are
 shown as plain text, not HTML.
 
+The status request has a five-second deadline. Startup continues if the first
+check times out. Once the loader has shown a hold, it keeps polling through
+network failures until the server clears the hold or removes the status file.
+
 ## Native Content Hashing And Shared Assets
 
 Since Flutter 3.50, `flutter build web --web-content-hash` adds a short content
@@ -419,10 +423,15 @@ In this mode the shell treats `/version/<build>/` as the app base:
 - boot scripts are loaded from the same `/version/<build>/` directory;
 - initial boot reads `/version/<build>/latest.json`, not root `/latest.json`;
 - background sideload checks are disabled for that page;
-- `flutter.lastGoodManifest` is not overwritten by the pinned page;
+- the pinned page preserves the app's last-known-good manifest.
 - root `latest.json` and root `version.json` are not used as the boot source.
 - boot Cache Storage uses one rotating pinned namespace, so opening another pinned
   build replaces only the pinned boot cache and does not touch root app boot caches.
+
+Apps on the same origin keep separate manifests and boot caches for each
+configured `basePath`. An upgrade can reuse an older manifest or partial download
+when its release URL belongs to that app. Cache repair clears that app's loader
+state and returns the browser to its configured base path.
 
 This URL is safe to cache immutably because the build directory must never be changed
 after publication. If a file in `/version/<build>/` is wrong, publish a new build id

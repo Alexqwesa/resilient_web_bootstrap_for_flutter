@@ -236,6 +236,16 @@ void main() {
       final before = safeFile(destination, 'latest.json').readAsStringSync();
       nativeBuild(build, {'logo.png': 'third'});
       await package('C');
+      final refs = safeFile(output, 'version/C/asset_refs.json');
+      final savedRefs = refs.readAsStringSync();
+      refs.deleteSync();
+      expect(() => deployPackage(output, destination), throwsStateError);
+      expect(safeFile(destination, 'latest.json').readAsStringSync(), before);
+      expect(
+        safeFile(destination, 'version/C/latest.json').existsSync(),
+        isFalse,
+      );
+      refs.writeAsStringSync(savedRefs);
       safeFile(
         output,
         'version/C/main.12345678.dart.js',

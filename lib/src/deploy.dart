@@ -31,6 +31,11 @@ void validateRelease(Directory root, Map manifest, String releasePath) {
     }
   }
   final refs = safeFile(release, 'asset_refs.json');
+  if (manifest['appBase'] is String &&
+      manifest['assetBase'] == manifest['appBase'] &&
+      !refs.existsSync()) {
+    throw StateError('Missing shared asset references: ${refs.path}');
+  }
   if (refs.existsSync()) {
     final data = jsonDecode(refs.readAsStringSync());
     if (data is! Map || data['version'] != 1 || data['assets'] is! List) {

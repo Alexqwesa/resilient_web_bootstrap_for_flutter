@@ -34,6 +34,7 @@ Future<void> main(List<String> args) async {
     _writeAppSources(project, repoRoot);
 
     await _run(flutter, ['pub', 'get'], cwd: project);
+    await _run(flutter, ['analyze', '--no-pub', 'lib'], cwd: project);
     await _runCli(project, repoRoot, ['install']);
 
     final beforeDir = Directory(p.join(outRoot.path, 'before_apply'));
@@ -190,6 +191,7 @@ dependencies:
 dev_dependencies:
   flutter_test:
     sdk: flutter
+  flutter_lints: ^6.0.0
   resilient_web_bootstrap_for_flutter:
     path: $posixPath
 

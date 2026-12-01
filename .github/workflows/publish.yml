@@ -46,6 +46,7 @@ jobs:
       - name: Run Node tests
         run: |
           node --test test/app_update_boot.test.js
+          node --test test/browser_shell.test.js
           node --test test/boot_download_helpers.test.js
           node --test test/flutter_bootstrap_helpers.test.js
           node --test test/sha256_fallback.test.js
