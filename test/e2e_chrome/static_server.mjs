@@ -28,9 +28,7 @@ export function startMutableStaticServer(site) {
   const server = http.createServer((req, res) => {
     const url = new URL(req.url || '/', 'http://127.0.0.1');
     let pathname = decodeURIComponent(url.pathname);
-    if (pathname === '/') {
-      pathname = '/index.html';
-    }
+    if (pathname.endsWith('/')) pathname += 'index.html';
     const relative = pathname.replace(/^\/+/, '');
     const rootDir = site.rootDir;
     const filePath = path.normalize(path.join(rootDir, relative));

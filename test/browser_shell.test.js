@@ -34,42 +34,55 @@ test('fresh tabs unregister only the app legacy Flutter worker and preserve cach
   const scope = ctx.location.origin + '/app/';
   const cached = new Set(['boot-downloads-v2:%2Fapp%2F:release-A', 'sibling-cache']);
   ctx.caches = {keys: async () => [...cached], delete: async key => cached.delete(key)};
-  for (const [registeredScope, script, shouldRemove] of [
-    [scope, 'flutter_service_worker.js?v=1', true],
-    [scope, 'offline-worker.js', false],
-    [ctx.location.origin + '/', 'flutter_service_worker.js', false],
+  for (const [registeredScope, active, waiting, shouldRemove] of [
+    [scope, 'flutter_service_worker.js?v=1', null, true],
+    [scope, null, 'flutter_service_worker.js?v=2', true],
+    [scope, 'flutter_service_worker.js', 'offline-worker.js', false],
+    [scope, 'offline-worker.js', null, false],
+    [ctx.location.origin + '/', 'flutter_service_worker.js', null, false],
   ]) {
     let removed = false;
-    ctx.navigator.serviceWorker = {getRegistration: async requested => {
-      assert.equal(requested, scope);
-      return {scope: registeredScope, active: {scriptURL: registeredScope + script},
-        unregister: async () => { removed = true; }};
+    const requestedScopes = [];
+    ctx.navigator.serviceWorker = {getRegistration: async url => {
+      requestedScopes.push(url);
+      return {
+        scope: registeredScope,
+        active: active && {scriptURL: registeredScope + active},
+        waiting: waiting && {scriptURL: registeredScope + waiting},
+        unregister: async () => { removed = true; },
+      };
     }};
     vm.runInContext(migration, ctx);
     await new Promise(resolve => setImmediate(resolve));
+    assert.deepEqual(requestedScopes, [scope]);
     assert.equal(removed, shouldRemove);
   }
   assert.equal(cached.size, 2);
 });
 
-test('a stalled optional status body is aborted and boot continues', async () => {
-  const {ctx, loaded} = context();
-  let signal;
-  ctx.setTimeout = (callback, ms) => {
-    assert.equal(ms, 5000);
-    return setImmediate(callback);
-  };
-  ctx.clearTimeout = clearImmediate;
-  ctx.fetch = async (_url, init) => {
-    signal = init.signal;
-    return {ok: true, json: () => new Promise((_, reject) =>
-      signal.addEventListener('abort', () => reject(signal.reason)))};
-  };
-  vm.runInContext(migration, ctx);
-  await vm.runInContext(shell.at(-1), ctx);
-  assert.equal(signal.aborted, true);
-  assert.deepEqual(loaded, ['boot_download_helpers.js', 'app_update.js']);
-});
+for (const stall of ['headers', 'body']) {
+  test(`a stalled optional status request aborts while waiting for ${stall} and boot continues`, async () => {
+    const {ctx, loaded} = context();
+    let signal;
+    const deadlines = [];
+    ctx.setTimeout = (callback, ms) => {
+      deadlines.push(ms);
+      return setImmediate(callback);
+    };
+    ctx.clearTimeout = clearImmediate;
+    ctx.fetch = async (_url, init) => {
+      signal = init.signal;
+      const waitForAbort = () => new Promise((_, reject) =>
+        signal.addEventListener('abort', () => reject(signal.reason)));
+      return stall === 'headers' ? waitForAbort() : {ok: true, json: waitForAbort};
+    };
+    vm.runInContext(migration, ctx);
+    await vm.runInContext(shell.at(-1), ctx);
+    assert.equal(signal.aborted, true);
+    assert.deepEqual(deadlines, [5000]);
+    assert.deepEqual(loaded, ['boot_download_helpers.js', 'app_update.js']);
+  });
+}
 
 test('an explicit hold survives a failed recheck and clears when status is removed', async () => {
   const {ctx, loaded, status} = context();
@@ -115,9 +128,11 @@ test('repair clears only this application and returns to its base path', async (
       };
     },
   };
-  ctx.location.replace = url => { assert.equal(url, '/app/'); };
+  const redirects = [];
+  ctx.location.replace = url => redirects.push(url);
   await vm.runInContext(scripts('cleanup_cache.html')[0], ctx);
   assert.deepEqual([...local.keys()], ['flutter.lastGoodManifest', 'flutter.nextManifest:/other/', 'flutter.theme']);
   assert.deepEqual([...cached], ['boot-downloads-v2:%2Fother%2F:release-A', 'boot-downloads-v1']);
   assert.deepEqual([...legacy], ['/other/releases/A/bootstrap.gz']);
+  assert.deepEqual(redirects, ['/app/']);
 });

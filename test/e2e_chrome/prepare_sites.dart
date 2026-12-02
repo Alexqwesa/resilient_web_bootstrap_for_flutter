@@ -61,6 +61,30 @@ Future<void> main(List<String> args) async {
 
     stagedAfter.deleteSync(recursive: true);
 
+    // Two tenants share an origin and a release ID, but render distinct markers.
+    final tenants = Directory(p.join(outRoot.path, 'tenants'))..createSync();
+    File(
+      p.join(tenants.path, 'setup.html'),
+    ).writeAsStringSync('<title>Test setup</title>');
+    for (final tenant in ['alpha', 'beta']) {
+      File(p.join(project.path, 'resilient_bootstrap.yaml')).writeAsStringSync(
+        'bootstrap:\n  basePath: /$tenant/\n  versionPath: /releases\n',
+      );
+      await _runCli(project, ['install']);
+      _writeBuildOutput(project, versionId: tenant);
+      final site = Directory(p.join(tenants.path, tenant));
+      await _runCli(project, [
+        'package',
+        '--version',
+        'v1',
+        '--out',
+        site.path,
+      ]);
+      File(
+        p.join(site.path, 'flutter_service_worker.js'),
+      ).writeAsStringSync('// A legacy registration without a fetch handler.');
+    }
+
     final marker = {
       'before_apply': p.join(beforeDir.path, 'latest.json'),
       'after_apply': p.join(afterDir.path, 'latest.json'),

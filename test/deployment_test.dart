@@ -213,6 +213,67 @@ void main() {
   });
 
   test(
+    'fresh subpath deploy requires shared references and accepts a repaired retry',
+    () async {
+      File(p.join(project.path, 'resilient_bootstrap.yaml')).writeAsStringSync(
+        'bootstrap:\n  basePath: /portal/\n  versionPath: /releases\n',
+      );
+      nativeBuild(build, {'logo.png': 'portal logo'});
+      await package('A');
+      final refs = safeFile(output, 'releases/A/asset_refs.json');
+      final savedRefs = refs.readAsStringSync();
+      refs.deleteSync();
+      final destination = Directory(p.join(project.path, 'fresh'));
+      expect(
+        () => deployPackage(output, destination),
+        throwsA(
+          isA<StateError>().having(
+            (e) => e.message,
+            'message',
+            contains('asset_refs.json'),
+          ),
+        ),
+      );
+      expect(safeFile(destination, 'latest.json').existsSync(), isFalse);
+      expect(safeFile(destination, 'index.html').existsSync(), isFalse);
+      expect(
+        safeFile(destination, 'releases/A/latest.json').existsSync(),
+        isFalse,
+      );
+      refs.writeAsStringSync(savedRefs);
+      deployPackage(output, destination);
+      expect(readJson(destination, 'latest.json')['assetBase'], '/portal/');
+      for (final asset
+          in readJson(destination, 'releases/A/asset_refs.json')['assets']
+              as List) {
+        expect(
+          safeFile(destination, asset as String).readAsBytesSync(),
+          safeFile(output, asset).readAsBytesSync(),
+        );
+      }
+
+      // A legacy release carries its assets inside the release directory.
+      safeFile(build, 'precache_manifest.json').deleteSync();
+      await package('B');
+      expect(
+        safeFile(output, 'releases/B/asset_refs.json').existsSync(),
+        isFalse,
+      );
+      deployPackage(output, destination);
+      expect(
+        readJson(destination, 'latest.json')['assetBase'],
+        '/portal/releases/B/',
+      );
+      expect(
+        Directory(
+          p.join(destination.path, 'releases', 'B', 'assets'),
+        ).listSync(),
+        isNotEmpty,
+      );
+    },
+  );
+
+  test(
     'merge deployment preserves old releases and assets; corruption cannot activate',
     () async {
       nativeBuild(build, {'logo.png': 'image'});
@@ -234,6 +295,10 @@ void main() {
         3,
       );
       final before = safeFile(destination, 'latest.json').readAsStringSync();
+      final beforeIndex = safeFile(
+        destination,
+        'index.html',
+      ).readAsStringSync();
       nativeBuild(build, {'logo.png': 'third'});
       await package('C');
       final refs = safeFile(output, 'version/C/asset_refs.json');
@@ -241,6 +306,10 @@ void main() {
       refs.deleteSync();
       expect(() => deployPackage(output, destination), throwsStateError);
       expect(safeFile(destination, 'latest.json').readAsStringSync(), before);
+      expect(
+        safeFile(destination, 'index.html').readAsStringSync(),
+        beforeIndex,
+      );
       expect(
         safeFile(destination, 'version/C/latest.json').existsSync(),
         isFalse,

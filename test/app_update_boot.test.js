@@ -818,6 +818,26 @@ test('app_update hard update discards lastGoodManifest and boots latest', async 
   );
 });
 
+test('hard update keeps the published release cache even when a saved pointer already targets it', async t => {
+  const old = makeManifest('old', '');
+  const latest = {...makeManifest('new', ''), hardUpdate: true};
+  for (const [name, savedManifest, nextManifest] of [
+    ['last good is current', latest, old],
+    ['candidate is current', old, latest],
+    ['both are current', latest, latest],
+  ]) {
+    await t.test(name, async () => {
+      const h = makeHarness({bootManifest: old, latestManifests: [latest], savedManifest, nextManifest});
+      await waitFor(() => h.context.__RUN_APP_DONE);
+      assert.equal(h.context.__FLUTTER_BUILD__, latest.version);
+      const deleted = h.cleanupCalls.filter(call => call.startsWith('delete:'));
+      assert.deepEqual(deleted, savedManifest === old || nextManifest === old
+        ? ['delete:' + old.base + 'flutter_bootstrap.js.gz'] : []);
+      assert.equal(h.context.localStorage.getItem('flutter.nextManifest:/'), null);
+    });
+  }
+});
+
 test('app_update dismisses a next manifest when it does not match latest.json', async () => {
   const nextManifest = makeManifest('202605141111', 'next/');
   const latestManifest = makeManifest('202605141112', '');
