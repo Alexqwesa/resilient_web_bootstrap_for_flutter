@@ -435,7 +435,7 @@ final class PackageCommand extends ProjectCommand {
     RegExp(r'^main\.dart\.(js|mjs)$'),
     RegExp(r'^main_module\.bootstrap\.js$'),
     RegExp(r'^canvaskit/(chromium/)?canvaskit\.(js|wasm)$'),
-    RegExp(r'^assets/(AssetManifest|FontManifest)\.(bin|json)$'),
+    RegExp(r'^assets/(AssetManifest(?:\.bin)?|FontManifest)\.(bin|json)$'),
   ];
 
   static const _rootPassthroughFiles = <String>[
@@ -560,6 +560,7 @@ final class PackageCommand extends ProjectCommand {
         }
       }
       _entrypoints = entrypoints;
+      final sharedBootFiles = <Map<String, Object>>[];
       if (assets != null) {
         File(p.join(stagedRelease.path, 'asset_refs.json')).writeAsStringSync(
           jsonEncode({
@@ -576,12 +577,12 @@ final class PackageCommand extends ProjectCommand {
             r'^assets/(?:AssetManifest(?:\.bin)?|FontManifest)\.[0-9a-f]{8}\.(?:json|bin)$',
           ).hasMatch,
         )) {
-          final bootPath = 'boot/$path';
-          _sharedBootFiles[bootPath] = path;
-          _copyFile(
-            safeFile(stagedRelease, path),
-            safeFile(stagedRelease, bootPath),
-          );
+          final file = safeFile(stagedRelease, path);
+          sharedBootFiles.add({
+            'path': path,
+            'size': file.lengthSync(),
+            'sha256': sha256File(file),
+          });
         }
         // Stage shared files separately; release code will never contain assets/.
         copyTree(
@@ -599,6 +600,8 @@ final class PackageCommand extends ProjectCommand {
         versionDir: stagedRelease,
         hardUpdate: results['hard-update'] == true || config.hardUpdate,
       );
+      if (sharedBootFiles.isNotEmpty)
+        manifest['sharedBootFiles'] = sharedBootFiles;
       if (deferredJavaScript) manifest['deferredJavaScript'] = true;
       manifest['releasePath'] = '$versionRootName/$version/';
       manifest['appBase'] = config.basePath;
@@ -656,7 +659,6 @@ final class PackageCommand extends ProjectCommand {
 
   bool _usesSkwasm = false;
   Set<String> _entrypoints = {};
-  final _sharedBootFiles = <String, String>{};
 
   String _projectPath(String value) {
     return p.normalize(
@@ -710,8 +712,6 @@ final class PackageCommand extends ProjectCommand {
         'path': relativePath,
         'size': file.lengthSync(),
         'sha256': sha256File(file),
-        if (_sharedBootFiles.containsKey(relativePath))
-          'sharedPath': _sharedBootFiles[relativePath],
       };
       if (gzFile.existsSync()) {
         item['gzPath'] = '$relativePath.gz';
@@ -779,7 +779,6 @@ final class PackageCommand extends ProjectCommand {
               RegExp(
                 r'^canvaskit/skwasm(?:_heavy)?\.(?:js|wasm)$',
               ).hasMatch(relativePath)) ||
-          _sharedBootFiles.containsKey(relativePath) ||
           _entrypoints.contains(relativePath) ||
           _bootFilePatterns.any((pattern) => pattern.hasMatch(relativePath));
     }).toList()..sort((a, b) => a.path.compareTo(b.path));

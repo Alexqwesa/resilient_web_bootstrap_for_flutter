@@ -942,12 +942,13 @@ test('app_update version-pinned boot uses local latest.json and ignores lastGood
 test('missing shared boot manifest keeps a background update pending', async () => {
   const next = makeManifest('next', '');
   const path = 'assets/AssetManifest.bin.ab12cd34.json';
-  next.files.push({path: 'boot/' + path, sharedPath: path, gzPath: 'boot/' + path + '.gz', gzSize: 100});
+  next.assetBase = '/';
+  next.sharedBootFiles = [{path, size: 100, sha256: 'a'.repeat(64)}];
   const harness = makeHarness({
     latestManifests: [makeManifest('running', ''), next],
     runBackgroundTimers: true,
     onBackgroundDownload(url) {
-      if (url.endsWith(path + '.gz')) throw new Error('missing asset manifest');
+      if (url === '/' + path) throw new Error('missing asset manifest');
     },
   });
   await waitFor(() => harness.context.document.getElementById('background-update-text')?.textContent.includes('missing asset manifest'));

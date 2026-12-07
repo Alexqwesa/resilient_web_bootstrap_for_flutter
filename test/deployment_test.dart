@@ -88,20 +88,11 @@ void main() {
         );
         final manifest = readJson(output, 'version/$id/latest.json');
         expect(manifest['assetBase'], '/');
-        final shared = (manifest['files'] as List).where(
-          (file) => file['sharedPath'] != null,
-        );
+        final shared = manifest['sharedBootFiles'] as List;
         expect(shared, hasLength(1));
         expect(
           shared.single['sha256'],
-          sha256File(safeFile(output, shared.single['sharedPath'])),
-        );
-        expect(
-          safeFile(
-            output,
-            'version/$id/${shared.single['gzPath']}',
-          ).existsSync(),
-          isTrue,
+          sha256File(safeFile(output, shared.single['path'])),
         );
         expect(manifest['entrypoints'], ['main.12345678.dart.js']);
         expect(
