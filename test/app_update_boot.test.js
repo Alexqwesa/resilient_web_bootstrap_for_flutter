@@ -324,6 +324,7 @@ function makeHarness({
   rootLatestFails = false,
   statusJson,
   bootDownloadStatus,
+  savedReleaseStatus,
   recoveryVersion,
   appBase = "/",
   legacyManifest,
@@ -592,6 +593,7 @@ _flutter.loader.load({
 
     if (urlText.includes('/version/') && urlText.endsWith('/latest.json')) {
       manifestCalls.push(urlText);
+      if (savedReleaseStatus && urlText === savedManifest?.base + 'latest.json') return {status: savedReleaseStatus};
       return {
         ok: true,
         json: async () => embeddedBootManifest,
@@ -890,7 +892,7 @@ test('app_update hard update reloads an already running session instead of sidel
   await waitFor(() => harness.context.__RUN_APP_DONE === true);
   await waitFor(() => harness.reloadCalls.length === 1);
 
-  assert.equal(harness.context.localStorage.getItem('flutter.lastGoodManifest:/'), null);
+  assert.equal(JSON.parse(harness.context.localStorage.getItem('flutter.lastGoodManifest:/')).version, runningManifest.version);
   assert.equal(harness.context.localStorage.getItem('flutter.nextManifest:/'), null);
   assert.equal(
     harness.downloadCalls.some(url => url.includes('/version/202605141111/')),
@@ -1053,6 +1055,27 @@ test('missing saved release triggers one recovery reload and preserves last-good
   assert.equal(JSON.parse(harness.context.localStorage.getItem('flutter.lastGoodManifest:/')).version, 'expired');
   await harness.context.__resilientHandleBootError({httpResponse: {status: 410}});
   assert.equal(harness.reloadCalls.length, 1);
+});
+
+test('opaque module failures only recover after confirming release removal', async () => {
+  for (const status of [404, 410, 503]) {
+    const old = makeManifest('expired', '');
+    const latest = makeManifest('current', '');
+    const h = makeHarness({latestManifests: [latest], savedManifest: old, savedReleaseStatus: status, bootDownloadStatus: 503});
+    await waitFor(() => h.downloadCalls.length > 0);
+    await Promise.all([1, 2].map(() => h.context.__resilientHandleBootError(new TypeError('Failed to import module'))));
+    assert.equal(h.reloadCalls.length, status === 503 ? 0 : 1);
+    assert.equal(JSON.parse(h.context.localStorage.getItem('flutter.lastGoodManifest:/')).version, old.version);
+  }
+});
+
+test('failed hard update retains last-good until its replacement paints', async () => {
+  const old = makeManifest('running', '');
+  const latest = {...makeManifest('current', ''), hardUpdate: true};
+  const h = makeHarness({latestManifests: [latest], savedManifest: old, bootDownloadStatus: 503});
+  await waitFor(() => h.downloadCalls.length > 0);
+  assert.equal(JSON.parse(h.context.localStorage.getItem('flutter.lastGoodManifest:/')).version, old.version);
+  assert.equal(h.reloadCalls.length, 0);
 });
 
 test('temporary network errors never expire a saved release', async () => {
