@@ -721,6 +721,7 @@ final class PackageCommand extends ProjectCommand {
       'version': version,
       'base': '${config.releaseUrlRoot}/$version/',
       'files': files,
+      'downloadConcurrency': config.downloadConcurrency,
     };
     if (hardUpdate) {
       manifest['hardUpdate'] = true;

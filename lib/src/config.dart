@@ -18,6 +18,7 @@ final class BootstrapConfig {
     this.assetGraceDays = 90,
     this.collectAssets = true,
     this.updateCheckDelaySeconds = 5,
+    this.downloadConcurrency = 2,
   });
 
   factory BootstrapConfig.defaults() => const BootstrapConfig(
@@ -39,6 +40,7 @@ final class BootstrapConfig {
 
   /// Seconds after startup before a running tab checks for a new release.
   final int updateCheckDelaySeconds;
+  final int downloadConcurrency;
 
   String get releaseUrlRoot =>
       '${basePath.replaceAll(RegExp(r"/+$"), "")}/${versionPath.replaceAll(RegExp(r"^/+|/+$"), "")}';
@@ -66,8 +68,10 @@ final class BootstrapConfig {
     int? assetGraceDays,
     bool? collectAssets,
     int? updateCheckDelaySeconds,
+    int? downloadConcurrency,
   }) {
     return BootstrapConfig(
+      downloadConcurrency: downloadConcurrency ?? this.downloadConcurrency,
       basePath: basePath ?? this.basePath,
       cleanupEnabled: cleanupEnabled ?? this.cleanupEnabled,
       keepDays: keepDays ?? this.keepDays,
@@ -103,7 +107,15 @@ final class BootstrapConfig {
     final app = document['app'];
     final bootstrap = document['bootstrap'];
     final cleanup = document['cleanup'];
+    final concurrency =
+        _readInt(bootstrap, 'bootstrap', 'downloadConcurrency') ??
+        defaults.downloadConcurrency;
+    if (concurrency < 1)
+      throw const FormatException(
+        'bootstrap.downloadConcurrency must be positive',
+      );
     return defaults.copyWith(
+      downloadConcurrency: concurrency,
       basePath: _readString(bootstrap, 'basePath') ?? defaults.basePath,
       cleanupEnabled: _readBool(cleanup, 'enabled') ?? defaults.cleanupEnabled,
       keepDays: _readInt(cleanup, 'cleanup', 'keepDays') ?? defaults.keepDays,
@@ -143,6 +155,7 @@ bootstrap:
   versionPath: ${_quoteYaml(versionPath)}
   hardUpdate: $hardUpdate
   updateCheckDelaySeconds: $updateCheckDelaySeconds
+  downloadConcurrency: $downloadConcurrency
   cleanupPage: ${_quoteYaml(cleanupPage)}
 
 cleanup:

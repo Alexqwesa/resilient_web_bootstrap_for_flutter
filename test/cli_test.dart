@@ -192,16 +192,18 @@ void main() {
       expect(result.exitCode, 0, reason: result.stderr.toString());
       expect(readLatest()['hardUpdate'], isNull);
       expect(readLatest()['updateCheckDelaySeconds'], 5);
+      expect(readLatest()['downloadConcurrency'], 2);
 
-      File(
-        p.join(project.path, 'resilient_bootstrap.yaml'),
-      ).writeAsStringSync('bootstrap:\n  updateCheckDelaySeconds: 0\n');
+      File(p.join(project.path, 'resilient_bootstrap.yaml')).writeAsStringSync(
+        'bootstrap:\n  updateCheckDelaySeconds: 0\n  downloadConcurrency: 1\n',
+      );
       result = await _runCli(project, ['package', '--version', 'B', '--force']);
       expect(result.exitCode, 0, reason: result.stderr.toString());
       expect(result.stderr, contains('deprecated'));
       expect(readLatest()['version'], 'B');
       expect(readLatest()['hardUpdate'], isNull);
       expect(readLatest()['updateCheckDelaySeconds'], 0);
+      expect(readLatest()['downloadConcurrency'], 1);
     },
   );
 }

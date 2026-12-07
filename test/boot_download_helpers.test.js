@@ -12,6 +12,26 @@ const bootDownloadHelpersTemplatePath = path.join(
   'boot_download_helpers.js',
 );
 
+test('startup queue respects the configured limit and releases failed transfers', async () => {
+  const {createDownloadQueue} = require(bootDownloadHelpersTemplatePath);
+  for (const limit of [1, 2]) {
+    const schedule = createDownloadQueue(limit);
+    const started = [];
+    let release;
+    const gate = new Promise(resolve => { release = resolve; });
+    const jobs = [0, 1, 2].map(id => schedule(async () => {
+      started.push(id);
+      await gate;
+      if (id === 0) throw Error('interrupted');
+    }));
+    assert.deepEqual(started, limit === 1 ? [0] : [0, 1]);
+    release();
+    const results = await Promise.allSettled(jobs);
+    assert.deepEqual(started, [0, 1, 2]);
+    assert.deepEqual(results.map(r => r.status), ['rejected', 'fulfilled', 'fulfilled']);
+  }
+});
+
 function sha256Hex(bytes) {
   return crypto
     .createHash('sha256')

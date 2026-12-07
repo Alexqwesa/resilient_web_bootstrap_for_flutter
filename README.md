@@ -479,6 +479,7 @@ bootstrap:
   versionPath: "/version"
   hardUpdate: false
   updateCheckDelaySeconds: 5
+  downloadConcurrency: 2
   cleanupPage: "cleanup_cache.html"
 ```
 
@@ -506,6 +507,8 @@ To move everyone to a release right away, package it with `--hard-update`, or se
 Use a hard update when the old version must stop being used, for example after a
 breaking API change. Set `updateCheckDelaySeconds: 0` to make open tabs check
 immediately.
+
+Set `bootstrap.downloadConcurrency` to limit simultaneous managed startup transfers. The default of 2 lets the engine and application download together. Set it to 1 for sequential transfers.
 
 ## Commands
 
