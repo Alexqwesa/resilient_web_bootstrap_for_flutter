@@ -6,6 +6,12 @@ import 'package:path/path.dart' as p;
 import 'deployment_io.dart';
 import 'hashing.dart';
 
+/// Build diagnostics are omitted by Flutter's precache inventory.
+bool isBuildDiagnostic(String path) =>
+    path.endsWith('.map') ||
+    path.endsWith('.symbols') ||
+    path.endsWith('.info.json');
+
 /// Flutter owns filenames and runtime mapping. This inventory is server-only.
 List<String>? readHashedAssets(Directory build) {
   final manifest = safeFile(build, 'precache_manifest.json');
@@ -37,7 +43,7 @@ List<String>? readHashedAssets(Directory build) {
         sha256File(file).substring(0, 8) != entry['hash']) {
       throw StateError('Flutter inventory does not match build output: $path');
     }
-    if (!path.startsWith('assets/')) continue;
+    if (!path.startsWith('assets/') || isBuildDiagnostic(path)) continue;
     final hash = entry['hash'];
     final name = p.posix.basename(path);
     if (entry['urlHashed'] != true ||
@@ -57,6 +63,8 @@ List<String>? readHashedAssets(Directory build) {
       }
       if (entity is File) {
         final path = webPath(p.relative(entity.path, from: build.path));
+        if (isBuildDiagnostic(path) || p.posix.basename(path).startsWith('.'))
+          continue;
         if (!assets.contains(path)) {
           throw StateError('Asset absent from Flutter inventory: $path');
         }

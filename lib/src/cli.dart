@@ -491,11 +491,21 @@ final class PackageCommand extends ProjectCommand {
       );
     }
     final assets = readHashedAssets(buildDir);
+    final excluded = <String>{};
     for (final entity in buildDir.listSync(
       recursive: true,
       followLinks: false,
     )) {
       if (entity is Link) throw StateError('Symlink in build: ${entity.path}');
+      final relative = webPath(p.relative(entity.path, from: buildDir.path));
+      if (isBuildDiagnostic(relative) ||
+          (assets != null &&
+              relative.startsWith('assets/') &&
+              entity is File &&
+              p.basename(entity.path).startsWith('.') &&
+              !assets.contains(relative))) {
+        excluded.add(relative);
+      }
       if (assets != null &&
           RegExp(r'\.part\.(js|wasm)$').hasMatch(entity.path)) {
         throw StateError(
@@ -512,7 +522,7 @@ final class PackageCommand extends ProjectCommand {
       }
       staging = outRoot.createTempSync('.staging-');
       final stagedRelease = Directory(p.join(staging.path, 'release'));
-      copyTree(buildDir, stagedRelease);
+      copyTree(buildDir, stagedRelease, exclude: excluded);
       await _copyRuntimeOverlay(config, stagedRelease);
       final bootstrap = File(
         p.join(stagedRelease.path, 'flutter_bootstrap.js'),

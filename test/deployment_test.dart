@@ -183,6 +183,35 @@ void main() {
     },
   );
 
+  test(
+    'packaging leaves build diagnostics out of native and legacy deployments',
+    () async {
+      nativeBuild(build, {'logo.png': 'image'});
+      final files = [
+        'main.dart.js.map',
+        'assets/probe.symbols',
+        'assets/probe.info.json',
+        'assets/.DS_Store',
+      ];
+      for (final path in files) {
+        safeFile(build, path).writeAsStringSync('debug data');
+      }
+      for (final id in ['hashed', 'legacy']) {
+        if (id == 'legacy')
+          safeFile(build, 'precache_manifest.json').deleteSync();
+        await package(id);
+        for (final path in files) {
+          expect(safeFile(build, path).existsSync(), isTrue);
+          expect(
+            safeFile(output, 'version/$id/$path').existsSync(),
+            id == 'legacy' && path.endsWith('.DS_Store'),
+          );
+          expect(safeFile(output, path).existsSync(), isFalse);
+        }
+      }
+    },
+  );
+
   test('inventory without hashed assets is legacy; mixed hashing fails', () {
     nativeBuild(build, {'a.png': 'a', 'b.png': 'b'});
     final manifest = readJson(build, 'precache_manifest.json');
