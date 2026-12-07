@@ -188,8 +188,9 @@ void main() {
         safeFile(build, path).writeAsStringSync('debug data');
       }
       for (final id in ['hashed', 'legacy']) {
-        if (id == 'legacy')
+        if (id == 'legacy') {
           safeFile(build, 'precache_manifest.json').deleteSync();
+        }
         await package(id);
         for (final path in files) {
           expect(safeFile(build, path).existsSync(), isTrue);

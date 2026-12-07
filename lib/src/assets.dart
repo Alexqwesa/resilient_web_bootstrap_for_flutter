@@ -63,8 +63,9 @@ List<String>? readHashedAssets(Directory build) {
       }
       if (entity is File) {
         final path = webPath(p.relative(entity.path, from: build.path));
-        if (isBuildDiagnostic(path) || p.posix.basename(path).startsWith('.'))
+        if (isBuildDiagnostic(path) || p.posix.basename(path).startsWith('.')) {
           continue;
+        }
         if (!assets.contains(path)) {
           throw StateError('Asset absent from Flutter inventory: $path');
         }

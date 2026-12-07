@@ -110,10 +110,11 @@ final class BootstrapConfig {
     final concurrency =
         _readInt(bootstrap, 'bootstrap', 'downloadConcurrency') ??
         defaults.downloadConcurrency;
-    if (concurrency < 1)
+    if (concurrency < 1) {
       throw const FormatException(
         'bootstrap.downloadConcurrency must be positive',
       );
+    }
     return defaults.copyWith(
       downloadConcurrency: concurrency,
       basePath: _readString(bootstrap, 'basePath') ?? defaults.basePath,
