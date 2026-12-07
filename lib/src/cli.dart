@@ -434,7 +434,6 @@ final class PackageCommand extends ProjectCommand {
     RegExp(r'^flutter_bootstrap\.js$'),
     RegExp(r'^main\.dart\.(js|mjs)$'),
     RegExp(r'^main_module\.bootstrap\.js$'),
-    RegExp(r'^canvaskit/(chromium/)?canvaskit\.(js|wasm)$'),
     RegExp(r'^assets/(AssetManifest(?:\.bin)?|FontManifest)\.(bin|json)$'),
   ];
 
@@ -540,8 +539,15 @@ final class PackageCommand extends ProjectCommand {
       final entrypoints = buildEntrypoints(builds);
       _usesSkwasm = builds.any(
         (build) =>
-            build['renderer'] == 'skwasm' || build['mainWasmPath'] != null,
+            build['renderer'] == 'skwasm' ||
+            (build['renderer'] == null && build['mainWasmPath'] != null),
       );
+      _usesCanvasKit =
+          !_usesSkwasm ||
+          builds.any(
+            (build) =>
+                build['renderer'] == 'canvaskit' || build['mainJsPath'] != null,
+          );
       if (entrypoints.isEmpty) {
         for (final file in stagedRelease.listSync().whereType<File>()) {
           if (RegExp(
@@ -657,6 +663,13 @@ final class PackageCommand extends ProjectCommand {
     }
   }
 
+  static final _canvasKitFile = RegExp(
+    r'^canvaskit/(chromium/)?canvaskit\.(js|wasm)$',
+  );
+  static final _skwasmFile = RegExp(
+    r'^canvaskit/skwasm(?:_heavy)?\.(js|wasm)$',
+  );
+  bool _usesCanvasKit = true;
   bool _usesSkwasm = false;
   Set<String> _entrypoints = {};
 
@@ -775,10 +788,8 @@ final class PackageCommand extends ProjectCommand {
       if (relativePath.split('/').any((part) => part.startsWith('.'))) {
         return false;
       }
-      return (_usesSkwasm &&
-              RegExp(
-                r'^canvaskit/skwasm(?:_heavy)?\.(?:js|wasm)$',
-              ).hasMatch(relativePath)) ||
+      return (_usesCanvasKit && _canvasKitFile.hasMatch(relativePath)) ||
+          (_usesSkwasm && _skwasmFile.hasMatch(relativePath)) ||
           _entrypoints.contains(relativePath) ||
           _bootFilePatterns.any((pattern) => pattern.hasMatch(relativePath));
     }).toList()..sort((a, b) => a.path.compareTo(b.path));
