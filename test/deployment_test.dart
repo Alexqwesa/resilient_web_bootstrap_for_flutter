@@ -270,6 +270,21 @@ void main() {
     );
   });
 
+  test(
+    'legacy deferred parts keep their entrypoint location in the release',
+    () async {
+      nativeBuild(build, {'logo.png': 'image'});
+      safeFile(build, 'precache_manifest.json').deleteSync();
+      safeFile(build, 'main.dart.js_1.part.js').writeAsStringSync('deferred');
+      await package('legacy');
+      expect(readJson(output, 'latest.json')['deferredJavaScript'], isTrue);
+      expect(
+        safeFile(output, 'version/legacy/main.dart.js_1.part.js').existsSync(),
+        isTrue,
+      );
+    },
+  );
+
   test('missing entrypoints and unprocessed templates never publish', () async {
     nativeBuild(build, {'logo.png': 'image'});
     await package('A');

@@ -492,6 +492,7 @@ final class PackageCommand extends ProjectCommand {
     }
     final assets = readHashedAssets(buildDir);
     final excluded = <String>{};
+    var deferredJavaScript = false;
     for (final entity in buildDir.listSync(
       recursive: true,
       followLinks: false,
@@ -506,6 +507,8 @@ final class PackageCommand extends ProjectCommand {
               !assets.contains(relative))) {
         excluded.add(relative);
       }
+      if (entity is File && relative.endsWith('.part.js'))
+        deferredJavaScript = true;
       if (assets != null &&
           RegExp(r'\.part\.(js|wasm)$').hasMatch(entity.path)) {
         throw StateError(
@@ -596,6 +599,7 @@ final class PackageCommand extends ProjectCommand {
         versionDir: stagedRelease,
         hardUpdate: results['hard-update'] == true || config.hardUpdate,
       );
+      if (deferredJavaScript) manifest['deferredJavaScript'] = true;
       manifest['releasePath'] = '$versionRootName/$version/';
       manifest['appBase'] = config.basePath;
       manifest['createdAt'] = DateTime.now().toUtc().toIso8601String();
