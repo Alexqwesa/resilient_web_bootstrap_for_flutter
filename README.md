@@ -433,6 +433,21 @@ configured `basePath`. An upgrade can reuse an older manifest or partial downloa
 when its release URL belongs to that app. Cache repair clears that app's loader
 state and returns the browser to its configured base path.
 
+After the first Flutter frame, the loader prunes obsolete release downloads
+from this app's browser Cache Storage. It checks again when the tab becomes
+visible and once an hour while open. Open tabs and active or paused background
+downloads hold their releases in use. The last-known-good release and a verified
+update waiting for reload are also retained.
+
+A previously booted release becomes eligible on the next check after its last
+tab closes. Unfinished downloads, releases with partial bytes, and caches from
+before this tracking was added get seven days from the first check that finds
+them unused. Tabs still running an older loader cannot report that they are
+using a release. Resuming a download with the updated loader resets its grace
+period. Automatic pruning requires Web Locks and Cache Storage. Pinned caches keep their own rotation,
+and legacy origin-wide cache buckets remain accessible to manual cache repair.
+Deployment files on the server follow the server's retention settings.
+
 This URL is safe to cache immutably because the build directory must never be changed
 after publication. If a file in `/version/<build>/` is wrong, publish a new build id
 instead of replacing files inside the old directory.

@@ -22,6 +22,10 @@ Future<void> main(List<String> args) async {
   );
   try {
     _writeFlutterProject(project);
+    // Keep older test tabs on their running release while other tabs update.
+    File(
+      p.join(project.path, 'resilient_bootstrap.yaml'),
+    ).writeAsStringSync('bootstrap:\n  updateCheckDelaySeconds: 3600\n');
     await _runCli(project, ['install']);
 
     final beforeDir = Directory(p.join(outRoot.path, 'before_apply'));
@@ -60,6 +64,18 @@ Future<void> main(List<String> args) async {
     ).copySync(p.join(afterDir.path, 'latest.json'));
 
     stagedAfter.deleteSync(recursive: true);
+
+    final thirdDir = Directory(p.join(outRoot.path, 'third'));
+    _copyDirectory(afterDir, thirdDir);
+    _writeBuildOutput(project, versionId: 'third');
+    await _runCli(project, [
+      'package',
+      '--version',
+      'third',
+      '--hard-update',
+      '--out',
+      thirdDir.path,
+    ]);
 
     // Two tenants share an origin and a release ID, but render distinct markers.
     final tenants = Directory(p.join(outRoot.path, 'tenants'))..createSync();

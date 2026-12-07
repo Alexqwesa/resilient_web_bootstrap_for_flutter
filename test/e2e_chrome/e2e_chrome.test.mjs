@@ -208,13 +208,28 @@ test('reload rejects a corrupt sideload and promotes it after the verified bytes
     previous.updateCheckDelaySeconds = 0;
     localStorage.setItem('flutter.lastGoodManifest:/', JSON.stringify(previous));
   });
+  const transferUrl = '/version/after_apply/canvaskit/canvaskit.wasm.gz';
+  const cacheName = 'boot-downloads-v2:%2F:release-after_apply';
+  let resume;
+  const gate = new Promise(resolve => { resume = resolve; });
+  const routePattern = '**' + transferUrl + '*';
+  await page.route(routePattern, async route => {
+    await gate;
+    await route.continue();
+  });
+  const transferring = page.waitForRequest(routePattern);
   await page.goto(server.origin + '/');
   await waitForApp(page, 'before_apply');
+  try {
+    await transferring;
+    assert.equal(await page.evaluate(name => navigator.locks.request(name, {ifAvailable: true},
+      lock => lock === null), cacheName), true, 'background download must hold its cache');
+  } finally {
+    resume();
+  }
   await page.waitForFunction(() => JSON.parse(localStorage.getItem('flutter.nextManifest:/'))?.version === 'after_apply');
 
   // Use the actual downloaded response. Its size and recorded hash stay intact.
-  const cacheName = 'boot-downloads-v2:%2F:release-after_apply';
-  const transferUrl = '/version/after_apply/canvaskit/canvaskit.wasm.gz';
   const original = await page.evaluate(async ({cacheName, transferUrl}) => {
     const cache = await caches.open(cacheName);
     const response = await cache.match(transferUrl);
@@ -242,4 +257,78 @@ test('reload rejects a corrupt sideload and promotes it after the verified bytes
     JSON.parse(localStorage.getItem('flutter.lastGoodManifest:/')).version,
     localStorage.getItem('flutter.nextManifest:/'),
   ]), ['after_apply', null]);
+});
+
+test('release caches survive open tabs and abandoned downloads expire after seven days', async t => {
+  const {browser, server, site} = await startSite(t, 'before_apply');
+  const context = await browser.newContext();
+  const prefix = 'boot-downloads-v2:%2F:release-';
+  const marker = '/__resilient_cache_retention__';
+  async function boot(page, version) {
+    site.rootDir = path.join(sitesRoot, version);
+    await page.goto(server.origin + '/');
+    await waitForApp(page, version);
+    await page.waitForFunction(async ([key, name]) =>
+      (await (await caches.match(key, {cacheName: name}))?.text()) === 'booted', [marker, prefix + version]);
+  }
+
+  const old = await context.newPage();
+  await boot(old, 'before_apply');
+  const middle = await context.newPage();
+  await boot(middle, 'after_apply');
+  await middle.close();
+  await old.evaluate(async ([prefix, marker]) => {
+    const cache = await caches.open(prefix + 'interrupted');
+    await cache.put('/version/interrupted/main.js.gz?_bootPartial=1', new Response('partial'));
+    const previouslyBooted = await caches.open(prefix + 'with-partial');
+    await previouslyBooted.put(marker, new Response('booted'));
+    await previouslyBooted.put('/version/with-partial/lazy.js.gz?_bootPartial=1', new Response('partial'));
+    await caches.open('boot-downloads-v2:%2Fsibling%2F:release-old');
+    await caches.open('boot-downloads-v2:%2F:pinned');
+  }, [prefix, marker]);
+
+  const current = await context.newPage();
+  await current.clock.install();
+  const mainTransfer = '**/version/third/main.dart.js.gz*';
+  let allowFirstFrame;
+  const gate = new Promise(resolve => { allowFirstFrame = resolve; });
+  await current.route(mainTransfer, async route => {
+    await gate;
+    await route.continue();
+  });
+  const loading = current.waitForRequest(mainTransfer);
+  const booted = boot(current, 'third');
+  try {
+    await loading;
+    assert.equal(await current.evaluate(name => caches.has(name), prefix + 'after_apply'), true,
+      'the old working cache must survive until the new release renders');
+  } finally {
+    allowFirstFrame();
+    await booted;
+  }
+  await current.waitForFunction(async ([prefix, marker]) =>
+    !await caches.has(prefix + 'after_apply') &&
+    !!await caches.match(marker, {cacheName: prefix + 'interrupted'}), [prefix, marker]);
+  assert.equal(await current.evaluate(name => caches.has(name), prefix + 'before_apply'), true);
+  await old.close();
+
+  // Keep a ready update across subsequent sweeps while the old tab closes.
+  await current.evaluate(async ([prefix, marker]) => {
+    const ready = await caches.open(prefix + 'ready');
+    await ready.put(marker, new Response('booted'));
+    localStorage.setItem('flutter.nextManifest:/', JSON.stringify({version: 'ready', base: '/version/ready/'}));
+  }, [prefix, marker]);
+  const day = 24 * 60 * 60 * 1000;
+  await current.clock.fastForward(6 * day);
+  await current.waitForFunction(async name => !await caches.has(name), prefix + 'before_apply');
+  assert.equal(await current.evaluate(async () =>
+    (await caches.match('/version/interrupted/main.js.gz?_bootPartial=1'))?.text()), 'partial');
+  assert.equal(await current.evaluate(name => caches.has(name), prefix + 'with-partial'), true);
+  await current.clock.fastForward(day + 60 * 60 * 1000);
+  await current.waitForFunction(async name => !await caches.has(name), prefix + 'interrupted');
+  await current.waitForFunction(async name => !await caches.has(name), prefix + 'with-partial');
+  const names = await current.evaluate(() => caches.keys());
+  for (const kept of [prefix + 'third', prefix + 'ready', 'boot-downloads-v2:%2Fsibling%2F:release-old', 'boot-downloads-v2:%2F:pinned']) {
+    assert.ok(names.includes(kept), kept);
+  }
 });

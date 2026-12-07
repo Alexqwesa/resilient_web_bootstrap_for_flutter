@@ -812,10 +812,7 @@ test('app_update hard update discards lastGoodManifest and boots latest', async 
     JSON.parse(harness.context.localStorage.getItem('flutter.lastGoodManifest:/')).version,
     '202605141112',
   );
-  assert.equal(
-    harness.cleanupCalls.some(call => call.startsWith('delete:') && call.includes('202605141109')),
-    true,
-  );
+  assert.deepEqual(harness.cleanupCalls, []);
 });
 
 test('hard update keeps the published release cache even when a saved pointer already targets it', async t => {
@@ -830,9 +827,7 @@ test('hard update keeps the published release cache even when a saved pointer al
       const h = makeHarness({bootManifest: old, latestManifests: [latest], savedManifest, nextManifest});
       await waitFor(() => h.context.__RUN_APP_DONE);
       assert.equal(h.context.__FLUTTER_BUILD__, latest.version);
-      const deleted = h.cleanupCalls.filter(call => call.startsWith('delete:'));
-      assert.deepEqual(deleted, savedManifest === old || nextManifest === old
-        ? ['delete:' + old.base + 'flutter_bootstrap.js.gz'] : []);
+      assert.deepEqual(h.cleanupCalls, []);
       assert.equal(h.context.localStorage.getItem('flutter.nextManifest:/'), null);
     });
   }
