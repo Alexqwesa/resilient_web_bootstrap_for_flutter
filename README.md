@@ -140,7 +140,7 @@ Promotion should copy `version/<build>/` first and replace root `index.html` and
 `latest.json` last. Configure nginx so root `index.html`, `/`, `latest.json`, and
 `status.json` are not cached by nginx or the browser; immutable caching should
 apply to shared hashed `/assets/` files and immutable release resources.
-Pinned HTML/manifests and bundled CanvasKit resources should revalidate.
+Pinned HTML and release manifests should revalidate. Bundled CanvasKit and Skwasm URLs include the immutable release ID.
 
 Root crawler files from the Flutter build, such as `robots.txt`, `sitemap.xml`,
 and `sitemap_index.xml`, are copied to the packaged output root. They are not boot
@@ -561,7 +561,7 @@ Default setup does **not** need Content-Security-Policy. Caching and byte-range 
 - Serve `/index.html`, `/latest.json`, and `/status.json` with `no-cache` or `no-store`.
 - Serve `/robots.txt` and sitemap files from the output root when present.
 - Serve hashed `/assets/` and release code with immutable caching.
-- Revalidate pinned HTML/manifests and bundled CanvasKit files.
+- Revalidate pinned HTML and release manifests. Serve versioned CanvasKit and Skwasm files with immutable caching.
 - Return real 404s for missing assets and entrypoints; exclude them from SPA fallbacks.
 - Include MIME mappings for JS/MJS, WASM, JSON, PNG, TTF, and OTF.
 - Preserve byte-range support for `/version/` files.
@@ -580,11 +580,6 @@ server {
   }
 
   location ~ ^/version/[^/]+/(index\.html|latest\.json)$ {
-    try_files $uri =404;
-    add_header Cache-Control "no-cache, must-revalidate";
-  }
-
-  location ~ ^/version/[^/]+/canvaskit/ {
     try_files $uri =404;
     add_header Cache-Control "no-cache, must-revalidate";
   }
