@@ -706,6 +706,8 @@ node --test e2e_chrome_flutter.test.mjs
 Without Flutter 3.50+, the test runs a legacy build and reports the shared-asset
 check as skipped. Set `E2E_WEB_CONTENT_HASH=1` to require content hashing (fails on
 older SDKs) or `E2E_WEB_CONTENT_HASH=0` to force the legacy build.
+CI runs the legacy JavaScript fixture under `/demo/` with a deferred import. It also runs separate native-hashed JavaScript and Wasm builds. Set `E2E_WASM=1` to run the Wasm suite locally. It exercises Skwasm in both isolation modes, a resumed engine transfer, and the JavaScript fallback.
+
 The real fixture exercises rootBundle, Image.asset, variants, native manifests,
 Material fonts, and a shader.
 

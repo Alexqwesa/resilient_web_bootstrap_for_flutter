@@ -35,6 +35,11 @@ Future<void> main(List<String> args) async {
 
     await _run(flutter, ['pub', 'get'], cwd: project);
     await _run(flutter, ['analyze', '--no-pub', 'lib'], cwd: project);
+    if (Platform.environment['E2E_WEB_CONTENT_HASH'] == '0') {
+      File(
+        p.join(project.path, 'resilient_bootstrap.yaml'),
+      ).writeAsStringSync('bootstrap:\n  basePath: /demo/\n');
+    }
     await _runCli(project, repoRoot, ['install']);
 
     final beforeDir = Directory(p.join(outRoot.path, 'before_apply'));
@@ -150,9 +155,16 @@ void _writeAppSources(Directory project, Directory repoRoot) {
       'main.dart',
     ),
   );
-  File(
-    p.join(project.path, 'lib', 'main.dart'),
-  ).writeAsStringSync(fixtureMain.readAsStringSync());
+  final lib = Directory(p.join(project.path, 'lib'));
+  if (Platform.environment['E2E_WEB_CONTENT_HASH'] == '0') {
+    fixtureMain.copySync(p.join(lib.path, 'app.dart'));
+    File(p.join(lib.path, 'main.dart')).writeAsStringSync(
+      "import 'app.dart' deferred as app;\n"
+      "Future<void> main() async { await app.loadLibrary(); await app.main(); }\n",
+    );
+  } else {
+    fixtureMain.copySync(p.join(lib.path, 'main.dart'));
+  }
 
   final fixtureAssets = Directory(p.join(project.path, 'assets'))
     ..createSync(recursive: true);
@@ -215,11 +227,17 @@ Future<void> _buildAndPackage({
 }) async {
   await _runCli(project, repoRoot, [
     'build',
-    if (Platform.environment['E2E_WEB_CONTENT_HASH'] == '0') '--no-web-content-hash',
+    if (Platform.environment['E2E_WEB_CONTENT_HASH'] == '0') ...[
+      '--no-web-content-hash',
+      '--base-href=/demo/',
+      '--source-maps',
+    ],
     if (Platform.environment['E2E_WASM'] == '1') '--wasm',
     '--dart-define=E2E_VERSION=$version',
-    '--version', version,
-    '--out', outDir.path,
+    '--version',
+    version,
+    '--out',
+    outDir.path,
     if (hardUpdate) '--hard-update',
   ]);
 }

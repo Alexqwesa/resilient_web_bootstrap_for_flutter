@@ -78,7 +78,17 @@ jobs:
   # 3b · Chrome e2e (real Flutter web build)
   # ════════════════════════════════════════════════════════════════════════════
   e2e_chrome_flutter:
-    name: Chrome e2e (Flutter)
+    name: Chrome e2e (Flutter ${{ matrix.mode }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {mode: js-hashed, wasm: '0', hashed: '1'}
+          - {mode: wasm-hashed, wasm: '1', hashed: '1'}
+          - {mode: js-legacy, wasm: '0', hashed: '0'}
+    env:
+      E2E_WASM: ${{ matrix.wasm }}
+      E2E_WEB_CONTENT_HASH: ${{ matrix.hashed }}
     needs: analyze
     runs-on: ubuntu-latest
     timeout-minutes: 45

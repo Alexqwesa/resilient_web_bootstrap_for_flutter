@@ -28,6 +28,11 @@ export function startMutableStaticServer(site) {
   const server = http.createServer((req, res) => {
     const url = new URL(req.url || '/', 'http://127.0.0.1');
     let pathname = decodeURIComponent(url.pathname);
+    if (site.mount && !pathname.startsWith(site.mount)) {
+      res.writeHead(404).end();
+      return;
+    }
+    if (site.mount) pathname = '/' + pathname.slice(site.mount.length);
     if (pathname.endsWith('/')) pathname += 'index.html';
     const relative = pathname.replace(/^\/+/, '');
     const rootDir = site.rootDir;
@@ -52,12 +57,23 @@ export function startMutableStaticServer(site) {
       'Content-Type': contentTypeFor(filePath),
       'Accept-Ranges': 'bytes',
     };
+    if (site.isolated) {
+      headers['Cross-Origin-Opener-Policy'] = 'same-origin';
+      headers['Cross-Origin-Embedder-Policy'] = 'require-corp';
+    }
     if (isHtml || isLatest || isStatus) {
       headers['Cache-Control'] = 'no-cache, must-revalidate';
-    } else if (relative.startsWith('assets/') || (relative.startsWith('version/') && !relative.includes('/canvaskit/'))) {
+    } else if (relative.startsWith('assets/') || relative.startsWith('version/')) {
       headers['Cache-Control'] = 'public, max-age=31536000, immutable';
     }
 
+    if (site.interruptSkwasm && /\/skwasm(?:_heavy)?\.wasm\.gz$/.test(relative)) {
+      site.interruptSkwasm = false;
+      res.writeHead(200, {...headers, 'Content-Length': String(bytes.length)});
+      res.write(bytes.subarray(0, 65536));
+      setTimeout(() => res.destroy(), 100);
+      return;
+    }
     const range = req.headers.range;
     if (range && range.startsWith('bytes=')) {
       const [startText, endText] = range.slice('bytes='.length).split('-');
