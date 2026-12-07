@@ -37,6 +37,10 @@ void validateRelease(Directory root, Map manifest, String releasePath) {
     throw StateError('Missing shared asset references: ${refs.path}');
   }
   if (refs.existsSync()) {
+    final expected = manifest['assetRefsSha256'];
+    if (expected != null && sha256File(refs) != expected) {
+      throw StateError('Invalid shared asset references: ${refs.path}');
+    }
     final data = jsonDecode(refs.readAsStringSync());
     if (data is! Map || data['version'] != 1 || data['assets'] is! List) {
       throw const FormatException('Invalid asset references');
@@ -46,6 +50,11 @@ void validateRelease(Directory root, Map manifest, String releasePath) {
           !path.startsWith('assets/') ||
           !safeFile(root, path).existsSync()) {
         throw StateError('Missing shared asset: $path');
+      }
+      if (expected != null &&
+          (data['sha256'] is! Map ||
+              data['sha256'][path] != sha256File(safeFile(root, path)))) {
+        throw StateError('Invalid shared asset: $path');
       }
     }
   }

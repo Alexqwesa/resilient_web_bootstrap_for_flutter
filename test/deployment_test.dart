@@ -153,6 +153,21 @@ void main() {
     },
   );
 
+  test(
+    'deploy rejects same-size shared asset corruption before publication',
+    () async {
+      final paths = nativeBuild(build, {'logo.png': 'original'});
+      await package('A');
+      final target = Directory(p.join(project.path, 'target'));
+      final file = safeFile(output, paths.first);
+      final bytes = file.readAsBytesSync();
+      bytes[0] ^= 1;
+      file.writeAsBytesSync(bytes);
+      expect(() => deployPackage(output, target), throwsStateError);
+      expect(safeFile(target, 'latest.json').existsSync(), isFalse);
+    },
+  );
+
   test('inventory without hashed assets is legacy; mixed hashing fails', () {
     nativeBuild(build, {'a.png': 'a', 'b.png': 'b'});
     final manifest = readJson(build, 'precache_manifest.json');

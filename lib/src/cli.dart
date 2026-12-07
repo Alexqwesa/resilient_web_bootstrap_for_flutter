@@ -543,9 +543,16 @@ final class PackageCommand extends ProjectCommand {
       }
       _entrypoints = entrypoints;
       if (assets != null) {
-        File(
-          p.join(stagedRelease.path, 'asset_refs.json'),
-        ).writeAsStringSync(jsonEncode({'version': 1, 'assets': assets}));
+        File(p.join(stagedRelease.path, 'asset_refs.json')).writeAsStringSync(
+          jsonEncode({
+            'version': 1,
+            'assets': assets,
+            'sha256': {
+              for (final path in assets)
+                path: sha256File(safeFile(stagedRelease, path)),
+            },
+          }),
+        );
         // Stage shared files separately; release code will never contain assets/.
         copyTree(
           Directory(p.join(stagedRelease.path, 'assets')),
@@ -568,6 +575,11 @@ final class PackageCommand extends ProjectCommand {
       manifest['assetBase'] = assets == null
           ? manifest['base']
           : config.basePath;
+      if (assets != null) {
+        manifest['assetRefsSha256'] = sha256File(
+          safeFile(stagedRelease, 'asset_refs.json'),
+        );
+      }
       manifest['entrypoints'] = entrypoints.toList()..sort();
       _writeManifest(manifest, File(p.join(stagedRelease.path, 'latest.json')));
       await _writeIndexShell(config, version, staging, stagedRelease);
