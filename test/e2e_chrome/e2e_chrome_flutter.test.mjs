@@ -162,6 +162,17 @@ test(
     const page = await browser.newPage();
     const requests = [];
     page.on('request', request => requests.push(new URL(request.url()).pathname));
+    // A rollback can serve a shell with older helpers while a tab has a newer saved release.
+    let refreshHelper = contentHash.hashed && !wasm;
+    if (refreshHelper) {
+      await page.route('**/boot_download_helpers.js', async route => {
+        if (!refreshHelper) return route.continue();
+        refreshHelper = false;
+        const response = await route.fetch();
+        await route.fulfill({response, body: (await response.text()) + '\n' +
+          'delete window.BootDownloadHelpers.createDownloadQueue;'});
+      });
+    }
     const consoleErrors = [];
     page.on('pageerror', (error) => consoleErrors.push(String(error)));
     page.on('console', (msg) => {
