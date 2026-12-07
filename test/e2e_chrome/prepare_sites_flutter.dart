@@ -38,7 +38,7 @@ Future<void> main(List<String> args) async {
     if (Platform.environment['E2E_WEB_CONTENT_HASH'] == '0') {
       File(
         p.join(project.path, 'resilient_bootstrap.yaml'),
-      ).writeAsStringSync('bootstrap:\n  basePath: /demo/\n');
+      ).writeAsStringSync('bootstrap:\n  basePath: /demo/\n  downloadConcurrency: 1\n');
     }
     await _runCli(project, repoRoot, ['install']);
 

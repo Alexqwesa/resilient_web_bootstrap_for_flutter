@@ -181,6 +181,28 @@ test(
       }
     });
 
+    // Hold the first transfer until its peer starts (or the observation window ends).
+    // Both URLs come from the packaged release so renamed entrypoints are exercised.
+    let overlap = false;
+    if (!wasm) {
+      const initial = JSON.parse(fs.readFileSync(path.join(site.rootDir, 'latest.json')));
+      const entry = initial.files.find(file => initial.entrypoints.includes(file.path));
+      const paths = new Set([initial.base + entry.gzPath, initial.base + 'canvaskit/canvaskit.wasm.gz']);
+      const started = new Set();
+      let unblock;
+      const peer = new Promise(resolve => { unblock = resolve; });
+      await page.route(requestUrl => paths.has(requestUrl.pathname), async route => {
+        started.add(new URL(route.request().url()).pathname);
+        if (started.size === 2) unblock();
+        else {
+          let timer;
+          await Promise.race([peer, new Promise(resolve => { timer = setTimeout(resolve, contentHash.hashed ? 10000 : 500); })]);
+          clearTimeout(timer);
+          overlap = started.size === 2;
+        }
+        await route.continue();
+      });
+    }
     const failedAssets = [];
     page.on('response', response => {
       if (response.status() >= 400 && /\/assets\//.test(response.url())) failedAssets.push(response.url());
@@ -191,6 +213,7 @@ test(
     try {
       await waitForFlutterVersion(page, 'before_apply');
       assert.equal(await page.getAttribute('html', 'data-e2e-assets'), 'ready');
+      if (!wasm) assert.equal(overlap, contentHash.hashed, 'engine and app must honor the configured concurrency');
       assert.deepEqual(failedAssets, []);
       if (!contentHash.hashed) {
         assert.ok(requests.some(url => url.startsWith(mount + 'version/before_apply/') && url.endsWith('.part.js')));
