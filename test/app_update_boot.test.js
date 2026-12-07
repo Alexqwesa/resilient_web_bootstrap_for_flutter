@@ -937,6 +937,21 @@ test('app_update version-pinned boot uses local latest.json and ignores lastGood
   assert.equal(harness.reloadCalls.length, 0);
 });
 
+test('missing shared boot manifest keeps a background update pending', async () => {
+  const next = makeManifest('next', '');
+  const path = 'assets/AssetManifest.bin.ab12cd34.json';
+  next.files.push({path: 'boot/' + path, sharedPath: path, gzPath: 'boot/' + path + '.gz', gzSize: 100});
+  const harness = makeHarness({
+    latestManifests: [makeManifest('running', ''), next],
+    runBackgroundTimers: true,
+    onBackgroundDownload(url) {
+      if (url.endsWith(path + '.gz')) throw new Error('missing asset manifest');
+    },
+  });
+  await waitFor(() => harness.context.document.getElementById('background-update-text')?.textContent.includes('missing asset manifest'));
+  assert.equal(harness.context.localStorage.getItem('flutter.nextManifest:/'), null);
+});
+
 test('app_update starts sideload and downloads versioned gz files after first frame', async () => {
   let finish;
   const pending = new Promise(resolve => { finish = resolve; });

@@ -553,6 +553,18 @@ final class PackageCommand extends ProjectCommand {
             },
           }),
         );
+        for (final path in assets.where(
+          RegExp(
+            r'^assets/(?:AssetManifest(?:\.bin)?|FontManifest)\.[0-9a-f]{8}\.(?:json|bin)$',
+          ).hasMatch,
+        )) {
+          final bootPath = 'boot/$path';
+          _sharedBootFiles[bootPath] = path;
+          _copyFile(
+            safeFile(stagedRelease, path),
+            safeFile(stagedRelease, bootPath),
+          );
+        }
         // Stage shared files separately; release code will never contain assets/.
         copyTree(
           Directory(p.join(stagedRelease.path, 'assets')),
@@ -624,6 +636,7 @@ final class PackageCommand extends ProjectCommand {
   }
 
   Set<String> _entrypoints = {};
+  final _sharedBootFiles = <String, String>{};
 
   String _projectPath(String value) {
     return p.normalize(
@@ -677,6 +690,8 @@ final class PackageCommand extends ProjectCommand {
         'path': relativePath,
         'size': file.lengthSync(),
         'sha256': sha256File(file),
+        if (_sharedBootFiles.containsKey(relativePath))
+          'sharedPath': _sharedBootFiles[relativePath],
       };
       if (gzFile.existsSync()) {
         item['gzPath'] = '$relativePath.gz';
@@ -739,7 +754,8 @@ final class PackageCommand extends ProjectCommand {
       if (relativePath.split('/').any((part) => part.startsWith('.'))) {
         return false;
       }
-      return _entrypoints.contains(relativePath) ||
+      return _sharedBootFiles.containsKey(relativePath) ||
+          _entrypoints.contains(relativePath) ||
           _bootFilePatterns.any((pattern) => pattern.hasMatch(relativePath));
     }).toList()..sort((a, b) => a.path.compareTo(b.path));
     return files;
