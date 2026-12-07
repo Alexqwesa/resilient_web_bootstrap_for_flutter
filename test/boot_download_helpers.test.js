@@ -1199,6 +1199,7 @@ test('downloadResumableBytes ignores UI-only resume offset when SHA-256 validati
         label: 'AssetManifest',
         collectBytes: false,
         totalBytesHint: 4,
+        cacheBytesLimit: 3,
         initialBytesLoaded: 2,
         expectedSha256,
         idleMs: 1000,
