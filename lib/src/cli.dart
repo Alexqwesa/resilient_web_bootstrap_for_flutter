@@ -523,7 +523,12 @@ final class PackageCommand extends ProjectCommand {
           'Missing or unprocessed flutter_bootstrap.js. Run flutter build web first.',
         );
       }
-      final entrypoints = readBuildEntrypoints(bootstrap.readAsStringSync());
+      final builds = readFlutterBuilds(bootstrap.readAsStringSync());
+      final entrypoints = buildEntrypoints(builds);
+      _usesSkwasm = builds.any(
+        (build) =>
+            build['renderer'] == 'skwasm' || build['mainWasmPath'] != null,
+      );
       if (entrypoints.isEmpty) {
         for (final file in stagedRelease.listSync().whereType<File>()) {
           if (RegExp(
@@ -635,6 +640,7 @@ final class PackageCommand extends ProjectCommand {
     }
   }
 
+  bool _usesSkwasm = false;
   Set<String> _entrypoints = {};
   final _sharedBootFiles = <String, String>{};
 
@@ -754,7 +760,11 @@ final class PackageCommand extends ProjectCommand {
       if (relativePath.split('/').any((part) => part.startsWith('.'))) {
         return false;
       }
-      return _sharedBootFiles.containsKey(relativePath) ||
+      return (_usesSkwasm &&
+              RegExp(
+                r'^canvaskit/skwasm(?:_heavy)?\.(?:js|wasm)$',
+              ).hasMatch(relativePath)) ||
+          _sharedBootFiles.containsKey(relativePath) ||
           _entrypoints.contains(relativePath) ||
           _bootFilePatterns.any((pattern) => pattern.hasMatch(relativePath));
     }).toList()..sort((a, b) => a.path.compareTo(b.path));
@@ -828,19 +838,22 @@ set -eu
 exec dart run resilient_web_bootstrap_for_flutter:resilient_bootstrap --project . build "$@"
 ''';
 
-Set<String> readBuildEntrypoints(String bootstrap) {
+List<Map> readFlutterBuilds(String bootstrap) {
   final match = RegExp(
     r'_flutter\.buildConfig\s*=\s*(\{.*?\})\s*;',
     dotAll: true,
   ).firstMatch(bootstrap);
-  if (match == null) return {};
+  if (match == null) return [];
   final data = jsonDecode(match[1]!);
   if (data is! Map || data['builds'] is! List) {
     throw const FormatException('Invalid Flutter build config');
   }
+  return (data['builds'] as List).whereType<Map>().toList();
+}
+
+Set<String> buildEntrypoints(List<Map> builds) {
   final paths = <String>{};
-  for (final build in data['builds'] as List) {
-    if (build is! Map) continue;
+  for (final build in builds) {
     for (final key in ['mainJsPath', 'mainWasmPath', 'jsSupportRuntimePath']) {
       final path = build[key];
       if (path is String) {

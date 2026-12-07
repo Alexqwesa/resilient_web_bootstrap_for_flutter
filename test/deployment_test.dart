@@ -217,13 +217,27 @@ void main() {
     ).writeAsStringSync('_flutter.buildConfig = ${jsonEncode(config)};');
     safeFile(build, 'app.12345678.wasm').writeAsStringSync('wasm');
     safeFile(build, 'runtime.12345678.mjs').writeAsStringSync('runtime');
+    for (final stem in ['skwasm', 'skwasm_heavy']) {
+      for (final ext in ['js', 'wasm']) {
+        final file = safeFile(build, 'canvaskit/$stem.$ext');
+        file.parent.createSync(recursive: true);
+        file.writeAsStringSync('$stem.$ext');
+      }
+    }
     await package('wasm');
     final manifest = readJson(output, 'latest.json');
     expect(manifest['base'], '/simops/version/wasm/');
     expect(manifest['assetBase'], '/simops/');
     expect(
       (manifest['files'] as List).map((e) => e['path']),
-      containsAll(['app.12345678.wasm', 'runtime.12345678.mjs']),
+      containsAll([
+        'app.12345678.wasm',
+        'runtime.12345678.mjs',
+        'canvaskit/skwasm.js',
+        'canvaskit/skwasm.wasm',
+        'canvaskit/skwasm_heavy.js',
+        'canvaskit/skwasm_heavy.wasm',
+      ]),
     );
   });
 
