@@ -1,3 +1,17 @@
+## 0.1.4
+
+- Isolate saved releases and boot caches by app base path. Cache repair preserves
+  sibling apps' data and returns to the app that requested repair.
+- Verify every required boot download before promoting a background update.
+  Hard updates use the latest release even when it changes during startup.
+- Prune unused browser release caches after a successful first frame. Open tabs
+  and active downloads retain their releases, and abandoned downloads get seven
+  days to resume.
+- Limit status checks to five seconds. An existing maintenance hold survives
+  failed rechecks until the server clears it.
+- Reject shared-asset deployments with missing asset references before switching
+  the active release.
+
 ## 0.1.3
 
 - **Requires Flutter 3.50+** for default release builds (native `--web-content-hash`);
