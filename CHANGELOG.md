@@ -1,3 +1,19 @@
+## 0.1.5
+
+- Package renderer-specific boot files for Wasm and JavaScript builds. Resume
+  interrupted Skwasm transfers and resolve legacy deferred imports from their
+  release directory.
+- Download the engine and application in parallel. Set
+  `bootstrap.downloadConcurrency: 1` for sequential startup transfers. The
+  default is `2`.
+- Verify shared assets against full SHA-256 digests during deployment and check
+  shared boot manifests before marking a background update ready.
+- Preserve the last-good release across temporary failures. Recover from a
+  retired release with at most one recovery reload per replacement version.
+- Exclude source maps and compiler diagnostics from packaged releases.
+
+See the [0.1.5 upgrade instructions](README.md#upgrade-to-015).
+
 ## 0.1.4
 
 - Isolate saved releases and boot caches by app base path. Cache repair preserves

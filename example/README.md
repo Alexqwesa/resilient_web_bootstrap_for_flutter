@@ -7,7 +7,7 @@ Install the hardened Flutter web bootstrap in an app, then package
 
 ```yaml
 dev_dependencies:
-  resilient_web_bootstrap_for_flutter: ^0.1.1
+  resilient_web_bootstrap_for_flutter: ^0.1.5
 ```
 
 ## Install managed `web/` files

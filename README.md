@@ -85,7 +85,7 @@ Add the package as a dev dependency:
 
 ```yaml
 dev_dependencies:
-  resilient_web_bootstrap_for_flutter: ^0.1.0
+  resilient_web_bootstrap_for_flutter: ^0.1.5
 ```
 
 Or from git:
@@ -246,6 +246,44 @@ If the app lives at, for example, `https://example.com/test-site/`:
 3. Publish the output folder at `/test-site/`.
 
 `bootstrap.versionPath` (default `/version`) is relative to that path.
+
+### Upgrade to 0.1.5
+
+For apps using versions 0.1.0 through 0.1.4, upgrade directly from the installed version.
+
+1. In the Flutter app's `pubspec.yaml`, set the dev dependency
+   `resilient_web_bootstrap_for_flutter` to `^0.1.5`. From the app root, resolve the
+   dependency and reinstall the managed files. Updating the dependency alone
+   leaves the previous bootstrap in `web/`.
+
+   ```sh
+   flutter pub get
+   dart run resilient_web_bootstrap_for_flutter:resilient_bootstrap --project . install
+   ```
+
+2. Keep your existing `resilient_bootstrap.yaml`. If `install` reports a locally
+   edited managed file, save your edits in version control, run `install --force`,
+   and reapply the edits you still need. The installer backs up replaced files
+   under `.resilient_web_bootstrap/backups/`.
+
+3. Build and deploy a **fresh app release ID**. The following command generates
+   one automatically. On Flutter SDKs below 3.50, or for an app with deferred
+   imports, append `--no-web-content-hash`. For a subpath deployment, also pass
+   your existing `--base-href`, for example `--base-href /demo/`.
+
+   ```sh
+   dart run resilient_web_bootstrap_for_flutter:resilient_bootstrap --project . build
+   ```
+
+4. Merge `build/web_hardened` into the existing deployment. Upload shared assets
+   and the new release directory before switching the root `latest.json` and
+   `index.html`. Keep earlier release directories available for open tabs and
+   pinned links. For a local or mounted destination, the `deploy` command handles
+   this ordering. Remove the obsolete `package --force` from older build scripts.
+
+Returning visitors follow the normal update flow without clearing their browser
+cache. The new loader defaults to two simultaneous startup transfers. For
+sequential transfers, set `bootstrap.downloadConcurrency: 1` before building.
 
 ### Older releases and returning visitors
 
