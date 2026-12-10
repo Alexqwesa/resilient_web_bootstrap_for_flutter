@@ -9,36 +9,20 @@ import os from 'node:os';
 import path from 'node:path';
 import {setTimeout as delay} from 'node:timers/promises';
 
-export const fileBody = Buffer.from('Flutter file download fixture.\n'.repeat(1024));
-const fileTag = '"fixture-v1"';
+import {serveStub} from '../../../example/nginx/stub.mjs';
 
-function serveStub(req, res) {
-  const url = new URL(req.url, 'http://localhost');
-  if (url.pathname === '/health') {
-    res.writeHead(200, {'Content-Type': 'application/json'});
-    return res.end(JSON.stringify({ok: true, probe: url.searchParams.get('probe')}));
-  }
-  if (url.pathname !== '/files/probe.bin') {
-    res.writeHead(404);
-    return res.end();
-  }
-  const headers = {'Accept-Ranges': 'bytes', 'Content-Type': 'application/octet-stream', ETag: fileTag};
-  let start = 0, end = fileBody.length - 1, status = 200;
-  if (req.headers.range && (!req.headers['if-range'] || req.headers['if-range'] === fileTag)) {
-    const match = /^bytes=(\d+)-(\d*)$/.exec(req.headers.range);
-    if (match) {
-      start = Number(match[1]);
-      if (match[2]) end = Math.min(Number(match[2]), end);
-    }
-    if (!match || start > end) {
-      res.writeHead(416, {...headers, 'Content-Range': 'bytes */' + fileBody.length});
-      return res.end();
-    }
-    status = 206;
-    headers['Content-Range'] = 'bytes ' + start + '-' + end + '/' + fileBody.length;
-  }
-  res.writeHead(status, {...headers, 'Content-Length': end - start + 1});
-  res.end(fileBody.subarray(start, end + 1));
+export function createLab() {
+  const cleanup = [];
+  return {
+    after: fn => cleanup.push(fn),
+    async close() {
+      const errors = [];
+      while (cleanup.length) {
+        try { await cleanup.pop()(); } catch (error) { errors.push(error); }
+      }
+      if (errors.length) throw new AggregateError(errors, 'Lab cleanup failed');
+    },
+  };
 }
 
 async function listen(t, server, port = 0) {
@@ -68,7 +52,8 @@ export function request(url, headers = {}) {
 }
 
 export async function startNginx(t, site, config, port) {
-  const binary = process.env.NGINX_BIN || 'nginx';
+  const localNginx = path.join(import.meta.dirname, '../../../tools/nginx/nginx.exe');
+  const binary = process.env.NGINX_BIN || (process.platform === 'win32' && fs.existsSync(localNginx) ? localNginx : 'nginx');
   const mimeTypes = process.env.NGINX_MIME_TYPES || (process.platform === 'win32'
     ? path.join(path.dirname(binary), 'conf/mime.types') : '/etc/nginx/mime.types');
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'flutter-nginx-'));
@@ -101,7 +86,7 @@ export async function startNginx(t, site, config, port) {
   assert.doesNotMatch(root, /["$\r\n]/);
   const upstreams = dashboard
     ? ['set $dashboard_api http://127.0.0.1:3021;', 'set $dashboard_web http://127.0.0.1:3023;']
-    : ['proxy_pass http://127.0.0.1:18081/;'];
+    : ['http://127.0.0.1:18081'];
   for (const upstream of upstreams) assert.ok(vhost.includes(upstream), 'Unexpected upstream in ' + config);
   vhost = vhost.replace(/^(\s*)listen (?:127\.0\.0\.1:18443|1234) ssl;/m, '$1listen 127.0.0.1:' + port + ' ssl;')
     .replace(/^(\s*)root (?:html\/web|html\/dashboard_tree\/web-vsp_cp);/m, (_, indent) => indent + 'root "' + root + '";')
@@ -128,14 +113,14 @@ export async function startNginx(t, site, config, port) {
   while (Date.now() < startupDeadline) {
     if (child.exitCode !== null) throw new Error('nginx exited: ' + errors);
     try {
-      const probe = await request(origin + '/api/health?probe=start');
-      if (probe.status === 200 && JSON.parse(probe.body).probe === 'start') {
+      const probe = await request(origin + '/');
+      if (probe.status === 200 && fs.existsSync(path.join(dir, 'logs/nginx.pid'))) {
         return {origin, tls: {cert: fs.readFileSync(cert), key: fs.readFileSync(key)}};
       }
     } catch {}
     await delay(50);
   }
-  throw new Error('Private nginx did not start or reach its API stub: ' + errors);
+  throw new Error('Private nginx did not serve the site root: ' + errors);
 }
 
 // This HTTPS relay forwards nginx bytes unchanged, paces a real transfer, then closes

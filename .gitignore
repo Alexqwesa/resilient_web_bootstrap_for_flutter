@@ -38,10 +38,13 @@ doc/api/
 !lib/**/*.js
 !test/**/*.js
 !test/**/*.mjs
+!example/nginx/site/probe.js
 
 # Chrome e2e generated deploy trees + local npm install
 test/e2e_chrome/sites/
 test/e2e_chrome/sites_flutter/
 test/e2e_chrome/node_modules/
 test/e2e_chrome/*.log
+/tools/nginx/
+/tools/clumsy/
 *.log

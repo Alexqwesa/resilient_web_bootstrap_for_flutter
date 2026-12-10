@@ -15,4 +15,6 @@ test/e2e_chrome/package-lock.json
 build/
 pubspec.lock
 *.exe
+tools/nginx/
+tools/clumsy/
 .env*

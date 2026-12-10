@@ -3,7 +3,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
 import {chromium} from 'playwright';
-import {fileBody, request, startFaultRelay, startNginx} from './lab.mjs';
+import {fileBody} from '../../../example/nginx/stub.mjs';
+import {createLab, request, startFaultRelay, startNginx} from './lab.mjs';
 
 const site = path.resolve(process.env.BOOT_SITE || path.join(import.meta.dirname, '../sites_flutter/js/before_apply'));
 const config = path.resolve(process.env.BOOT_VHOST || path.join(import.meta.dirname, '../../../example/nginx/site.conf'));
@@ -15,15 +16,8 @@ test('Flutter boot through nginx', async t => {
   const entry = manifest.files.find(f => (manifest.entrypoints || ['main.dart.js']).includes(f.path) && f.gzSize > 131072);
   assert.ok(entry, 'Expected a packaged Flutter JS entrypoint with a .gz sibling larger than 128 KiB');
   const payload = manifest.base + entry.gzPath;
-  const cleanup = [];
-  const scope = {after: fn => cleanup.push(fn)};
-  t.after(async () => {
-    const errors = [];
-    for (const close of cleanup.reverse()) {
-      try { await close(); } catch (error) { errors.push(error); }
-    }
-    if (errors.length) throw new AggregateError(errors, 'Lab cleanup failed');
-  });
+  const scope = createLab();
+  t.after(() => scope.close());
   const nginx = await startNginx(scope, site, config, port);
   t.diagnostic('release=' + manifest.version + ' config=' + config + ' url=' + nginx.origin);
 

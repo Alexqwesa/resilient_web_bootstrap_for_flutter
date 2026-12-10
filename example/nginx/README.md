@@ -8,9 +8,30 @@ Use Node 22.16+ or 24+, OpenSSL on PATH (Git for Windows includes it), a Windows
 
 ```powershell
 npm ci --prefix test/e2e_chrome
-$env:NGINX_BIN = 'C:\tools\nginx\nginx.exe'   # Set to your extracted nginx.exe
 $env:E2E_CHROME_CHANNEL = 'chrome'            # Use installed Google Chrome
 ```
+
+The lab looks for `tools/nginx/nginx.exe` in this checkout. Set `NGINX_BIN` to use another distribution. On a fresh clone, extract the Windows nginx distribution with its `conf` folder into `tools/nginx/` and the Clumsy distribution with its WinDivert files into `tools/clumsy/`. Both folders are excluded from Git and the published Dart package.
+
+### Try the API and file example
+
+Start the [example site](site/index.html) from the package root. It runs without a Flutter build or database.
+
+```powershell
+node example/nginx/serve.mjs
+```
+
+Open the printed HTTPS address, accept the local test certificate, and watch the page make four requests. It calls `GET /api/health?probe=browser`, posts JSON to `/api/file-info`, then fetches the file URL returned by the API in two ranges. The second request sends the first response's ETag as `If-Range`. The page shows HTTP status, timing, bytes, and Content-Range, verifies the assembled file against the API's SHA-256, and offers a preview and download. **Run again** repeats the requests. Ctrl+C stops the local server.
+
+Run the same browser flow automatically:
+
+```powershell
+node --test test/e2e_chrome/nginx/site.test.mjs
+```
+
+Set `BOOT_VHOST` as shown below to run either command with the dashboard config. To exercise a separately managed nginx config, serve the contents of `example/nginx/site/` at its document root, start the [stub](stub.mjs) with `node example/nginx/stub.mjs`, and forward `/api/` to `http://127.0.0.1:18081/`. Set `PROBE_ORIGIN` to that site's HTTPS origin and run `site.test.mjs`. The trailing slash on the upstream strips the API prefix. A routing, response-status, range, or checksum failure appears on the page and fails the automated test.
+
+### Run the Flutter boot scenarios
 
 With an existing root-mounted JS release, set `BOOT_SITE` to the directory containing `latest.json`. For example, when SimOps is checked out beside this package:
 
@@ -56,7 +77,7 @@ The automatic relay shapes the selected HTTP body over HTTPS. Only the optional 
 ## Add packet loss with Clumsy
 
 1. Choose a free nginx test port. Set `$env:BOOT_PORT = '18443'` and run once with Clumsy stopped to record a baseline.
-2. Open Clumsy as administrator. Set the capture filter to `outbound and loopback and tcp and (tcp.SrcPort == 18443 or tcp.DstPort == 18443)`. Use the same port in both places.
+2. Open `tools\clumsy\clumsy.exe` as administrator. Set the capture filter to `outbound and loopback and tcp and (tcp.SrcPort == 18443 or tcp.DstPort == 18443)`. Use the same port in both places.
 3. For a first comparison enable outbound **Lag** at 50 ms and outbound **Drop** at 1%. Click **Start**, rerun the same Node command, and watch the capture indicator during the run. Record the settings with the results. Windows can capture loopback packets twice, so configured lag may be applied twice.
 4. Stop capture when the run finishes. Unset the fixed port with `Remove-Item Env:BOOT_PORT`. Compare several runs per setting because random packet loss changes each run.
 

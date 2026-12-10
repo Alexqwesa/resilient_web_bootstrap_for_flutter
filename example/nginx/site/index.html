@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>nginx API and file check</title>
+  <style>
+    :root { font: 16px/1.5 "Segoe UI", sans-serif; color: #172b39; background: #f4f6f8; }
+    main { max-width: 54rem; margin: 5vh auto; padding: clamp(1rem, 4vw, 3rem); background: white; }
+    h1 { margin: 0; font-size: clamp(1.6rem, 4vw, 2.4rem); }
+    h2 { font-size: 1.2rem; margin-top: 2rem; }
+    button { background: #12586a; color: white; font: inherit; padding: .6rem 1rem; border: 0; border-radius: .3rem; cursor: pointer; }
+    button:disabled { opacity: .65; }
+    .scroll { overflow-x: auto; }
+    table { border-collapse: collapse; width: 100%; }
+    th, td { text-align: left; padding: .5rem; border-bottom: 1px solid #d5dfe4; font-size: .9rem; }
+    th { color: #384f5b; }
+    td:first-child, pre { font-family: ui-monospace, monospace; }
+    pre { white-space: pre-wrap; }
+    #status { font-weight: 600; }
+    #status[data-state="error"] { color: #9c291e; }
+    a { color: #12586a; }
+  </style>
+</head>
+<body>
+<main>
+  <h1>nginx API and file check</h1>
+  <p>Request file details from the API, download the file in two parts, and verify its SHA-256.</p>
+  <button id="run" type="button">Run again</button>
+  <p id="status" role="status"></p>
+  <div class="scroll"><table>
+    <thead><tr><th>Request</th><th>HTTP</th><th>Bytes</th><th>Time</th><th>Content-Range</th></tr></thead>
+    <tbody id="requests"></tbody>
+  </table></div>
+  <section id="result" hidden>
+    <h2>File preview</h2>
+    <pre id="preview"></pre>
+    <a id="save">Save verified file</a>
+  </section>
+</main>
+<script type="module" src="/probe.js"></script>
+</body>
+</html>
