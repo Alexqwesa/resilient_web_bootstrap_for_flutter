@@ -1,3 +1,8 @@
+## 0.1.6
+
+- Remove the loading label and progress overlay when Flutter paints its first frame, including at pinned release URLs.
+- Add a local nginx test lab with a browser example for API requests, file ranges, and interrupted boot downloads.
+
 ## 0.1.5
 
 - Package renderer-specific boot files for Wasm and JavaScript builds. Resume

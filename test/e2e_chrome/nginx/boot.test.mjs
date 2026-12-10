@@ -82,6 +82,8 @@ test('Flutter boot through nginx', async t => {
         if (visit === 'warm') await page.reload({waitUntil: 'commit'});
         else await page.goto(origin, {waitUntil: 'commit'});
         await page.waitForFunction(() => window.bootFrameMs > 0, null, {timeout: 120000});
+        assert.equal(await page.locator('#resilient-early-shell, #ck-preloader').count(), 0,
+          'The loading UI must be removed on the first Flutter frame');
         const metrics = await page.evaluate(() => ({
           frameMs: Math.round(window.bootFrameMs),
           version: window.__FLUTTER_BUILD__,

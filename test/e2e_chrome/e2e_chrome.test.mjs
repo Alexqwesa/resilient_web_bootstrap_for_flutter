@@ -81,6 +81,29 @@ async function startSite(t, directory) {
   return {browser, server, site};
 }
 
+test('loading UI is removed on the first Flutter frame at root and pinned URLs', async t => {
+  const {browser, server} = await startSite(t, 'before_apply');
+  const page = await browser.newPage();
+  await page.addInitScript(() => {
+    window.addEventListener('flutter-first-frame', () => {
+      const label = document.querySelector('#ck-preloader .kt-text')?.textContent;
+      // The stub dispatches the event synchronously. Check after its listeners,
+      // before a later timer or animation could remove a lingering loader.
+      queueMicrotask(() => {
+        window.firstFrameLoadingUI = {
+          label,
+          remaining: document.querySelectorAll('#resilient-early-shell, #ck-preloader').length,
+        };
+      });
+    }, {capture: true, once: true});
+  });
+  for (const pathname of ['/index.html', '/version/before_apply/index.html']) {
+    await page.goto(server.origin + pathname);
+    await waitForApp(page, 'before_apply');
+    assert.deepEqual(await page.evaluate(() => window.firstFrameLoadingUI), {label: 'Loading', remaining: 0}, pathname);
+  }
+});
+
 test('chrome e2e (stub): before_apply loads, after_apply hard-update boots new version', async (t) => {
   const {browser, server, site} = await startSite(t, 'before_apply');
   const page = await browser.newPage();

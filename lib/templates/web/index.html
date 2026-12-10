@@ -6,6 +6,11 @@
   -->
   <base href="$FLUTTER_BASE_HREF">
   <script>
+    window.addEventListener('flutter-first-frame', () => {
+      document.getElementById('resilient-early-shell')?.remove();
+      document.getElementById('ck-preloader')?.remove();
+    }, { once: true });
+
     // This page can be opened either from:
     //   /index.html  - sideload latest
     //   /version/<build>/index.html - no updates

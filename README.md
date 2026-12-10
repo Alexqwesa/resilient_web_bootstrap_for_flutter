@@ -85,7 +85,7 @@ Add the package as a dev dependency:
 
 ```yaml
 dev_dependencies:
-  resilient_web_bootstrap_for_flutter: ^0.1.5
+  resilient_web_bootstrap_for_flutter: ^0.1.6
 ```
 
 Or from git:
