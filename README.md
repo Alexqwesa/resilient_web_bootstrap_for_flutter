@@ -711,6 +711,9 @@ harden further.
 
 ## Tests
 
+For cold and warm Flutter startup, interrupted downloads through real nginx, and
+Windows packet-loss tests with Clumsy, see the [nginx test lab](example/nginx/README.md).
+
 ```bash
 dart test
 dart test test/e2e_test.dart
